@@ -11,14 +11,21 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'mstile-150x150.png', 'browserconfig.xml'],
+        includeAssets: [
+          'favicon.png',
+          'apple-touch-icon.png',
+          'pwa-192x192.png',
+          'pwa-512x512.png',
+          'pwa-maskable-512x512.png',
+        ],
         manifest: {
           id: '/',
-          name: "Bill's Cave",
-          short_name: "Bill's Cave",
-          description: 'Dark-mode translucent music & audiobook player with Cloak Access, 5-band Cave EQ, and wallpaper-first layout.',
-          theme_color: '#08090c',
-          background_color: '#08090c',
+          name: 'Symphony No. 9',
+          short_name: 'Symphony 9',
+          description:
+            'Lightweight OLED local audio player, real-time device file manager, 4K GIF wallpaper studio, and themed PDF reader.',
+          theme_color: '#09090b',
+          background_color: '#09090b',
           display: 'standalone',
           start_url: '/',
           scope: '/',
@@ -44,8 +51,39 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,woff,woff2}'],
-          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+          maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,mjs}'],
+          globIgnores: ['**/symphony-no-9.html'],
+          runtimeCaching: [
+            {
+              urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'google-fonts-cache',
+                expiration: {
+                  maxEntries: 10,
+                  maxAgeSeconds: 60 * 60 * 24 * 365,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            {
+              urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'gstatic-fonts-cache',
+                expiration: {
+                  maxEntries: 10,
+                  maxAgeSeconds: 60 * 60 * 24 * 365,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+          ],
         },
         devOptions: {
           enabled: true,
@@ -57,6 +95,9 @@ export default defineConfig(() => {
       alias: {
         '@': path.resolve(__dirname, '.'),
       },
+    },
+    build: {
+      target: ['es2020', 'chrome87', 'safari14'],
     },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
