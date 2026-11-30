@@ -301,6 +301,45 @@ function parseFlac(bytes: Uint8Array): ExtractedAudioMeta {
   return result;
 }
 
+async function findMP4Box(
+  file: File,
+  targetType: string,
+  rangeStart: number,
+  rangeEnd: number
+): Promise<{ start: number; end: number; headerSize: number } | null> {
+  const decoder = new TextDecoder('latin1');
+  let offset = rangeStart;
+  let steps = 0;
+
+  while (offset + 8 <= rangeEnd && steps < 128) {
+    steps++;
+    const hdrBuf = await file.slice(offset, Math.min(offset + 16, rangeEnd)).arrayBuffer();
+    const hdr = new Uint8Array(hdrBuf);
+    if (hdr.length < 8) break;
+
+    let size = readUint32BE(hdr, 0);
+    const type = decoder.decode(hdr.subarray(4, 8));
+    let headerSize = 8;
+
+    if (size === 1 && hdr.length >= 16) {
+      const hi = readUint32BE(hdr, 8);
+      const lo = readUint32BE(hdr, 12);
+      size = hi * 4294967296 + lo;
+      headerSize = 16;
+    } else if (size === 0) {
+      size = rangeEnd - offset;
+    }
+
+    if (size < 8 || offset + size > rangeEnd) break;
+    if (type === targetType) {
+      return { start: offset, end: offset + size, headerSize };
+    }
+    offset += size;
+  }
+
+  return null;
+}
+
 export async function extractAudioMetadata(file: File): Promise<ExtractedAudioMeta> {
   try {
     // Read first 8MB (covers ID3v2, FLAC, and fast-start M4B/M4A)
@@ -335,21 +374,17 @@ export async function extractAudioMetadata(file: File): Promise<ExtractedAudioMe
       const out: ExtractedAudioMeta = {};
       parseMP4Atoms(headBytes, 0, headBytes.length, out);
 
-      // Many M4B audiobooks put 'moov' at the end of the file
-      if (!out.artworkUrl && file.size > headLimit) {
-        const tailStart = Math.max(0, file.size - 8 * 1024 * 1024);
-        const tailBuf = await file.slice(tailStart, file.size).arrayBuffer();
-        const tailBytes = new Uint8Array(tailBuf);
-        // Find top-level 'moov' atom offset in tail
-        for (let i = 0; i + 8 < tailBytes.length; i++) {
-          if (
-            tailBytes[i + 4] === 0x6d &&
-            tailBytes[i + 5] === 0x6f &&
-            tailBytes[i + 6] === 0x6f &&
-            tailBytes[i + 7] === 0x76
-          ) {
-            parseMP4Atoms(tailBytes, i, tailBytes.length, out);
-            break;
+      // Walk MP4 top-level boxes directly so multi-hundred-MB M4B audiobooks with 'moov' after 'mdat' still extract cover art
+      if (!out.artworkUrl) {
+        const moov = await findMP4Box(file, 'moov', 0, file.size);
+        if (moov) {
+          const udta = await findMP4Box(file, 'udta', moov.start + moov.headerSize, moov.end);
+          if (udta && udta.end - udta.start <= 24 * 1024 * 1024) {
+            const udtaBuf = await file.slice(udta.start, udta.end).arrayBuffer();
+            parseMP4Atoms(new Uint8Array(udtaBuf), 0, udtaBuf.byteLength, out);
+          } else if (moov.end - moov.start <= 24 * 1024 * 1024) {
+            const moovBuf = await file.slice(moov.start, moov.end).arrayBuffer();
+            parseMP4Atoms(new Uint8Array(moovBuf), 0, moovBuf.byteLength, out);
           }
         }
       }

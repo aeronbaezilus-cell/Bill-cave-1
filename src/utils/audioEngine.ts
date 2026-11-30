@@ -14,6 +14,12 @@ class CaveAudioEngine {
   private htmlAudio: HTMLAudioElement | null = null;
   private mediaSource: MediaElementAudioSourceNode | null = null;
 
+  private bgAudio: HTMLAudioElement | null = null;
+  private bgTrack: Track | null = null;
+  private bgPlaying = false;
+  private bgVolume = 0.28;
+  private bgLoop = true;
+
   private activeTrack: Track | null = null;
   private isPlaying = false;
   private currentTime = 0;
@@ -25,6 +31,7 @@ class CaveAudioEngine {
   private onTimeUpdateCb: ((time: number) => void) | null = null;
   private onEndedCb: (() => void) | null = null;
   private onDurationCb: ((trackId: string, duration: number) => void) | null = null;
+  private onBgEndedCb: (() => void) | null = null;
 
   public setCallbacks(
     onTimeUpdate: (time: number) => void,
@@ -47,8 +54,8 @@ class CaveAudioEngine {
       this.masterGain.gain.value = this.volume;
 
       this.analyser = this.ctx.createAnalyser();
-      this.analyser.fftSize = 64;
-      this.analyser.smoothingTimeConstant = 0.82;
+      this.analyser.fftSize = 256;
+      this.analyser.smoothingTimeConstant = 0.78;
 
       this.eqFilters = EQ_BAND_FREQS.map((freq, idx) => {
         const filter = this.ctx!.createBiquadFilter();
@@ -123,11 +130,31 @@ class CaveAudioEngine {
         if (this.pendingSeekSeconds !== null) {
           const maxDur = realDuration ?? this.activeTrack?.duration ?? this.pendingSeekSeconds;
           const clamped = Math.max(0, Math.min(this.pendingSeekSeconds, maxDur));
-          this.pendingSeekSeconds = null;
           this.htmlAudio.currentTime = clamped;
           this.currentTime = clamped;
           this.onTimeUpdateCb?.(clamped);
+          if (Math.abs(this.htmlAudio.currentTime - clamped) <= 1.5 && this.htmlAudio.readyState >= 3) {
+            this.pendingSeekSeconds = null;
+          } else {
+            this.pendingSeekSeconds = clamped;
+          }
         }
+      });
+
+      this.htmlAudio.addEventListener('canplay', () => {
+        if (!this.htmlAudio || this.pendingSeekSeconds === null) return;
+        const realDuration =
+          Number.isFinite(this.htmlAudio.duration) && this.htmlAudio.duration > 0
+            ? Math.round(this.htmlAudio.duration)
+            : null;
+        const maxDur = realDuration ?? this.activeTrack?.duration ?? this.pendingSeekSeconds;
+        const clamped = Math.max(0, Math.min(this.pendingSeekSeconds, maxDur));
+        this.pendingSeekSeconds = null;
+        if (Math.abs(this.htmlAudio.currentTime - clamped) > 1.0) {
+          this.htmlAudio.currentTime = clamped;
+        }
+        this.currentTime = clamped;
+        this.onTimeUpdateCb?.(clamped);
       });
 
       this.htmlAudio.addEventListener('timeupdate', () => {
@@ -291,19 +318,138 @@ class CaveAudioEngine {
     }
   }
 
-  public getFrequencyBars(barCount = 12): number[] {
+  public getFrequencyBars(barCount = 24, sensitivity = 1.0): number[] {
     if (!this.analyser || !this.isPlaying) {
-      return Array(barCount).fill(0.12);
+      return Array(barCount).fill(0.06);
     }
     const data = new Uint8Array(this.analyser.frequencyBinCount);
     this.analyser.getByteFrequencyData(data);
-    const step = Math.max(1, Math.floor(data.length / barCount));
+    // Focus perceptual curve across voice + music range (bins 0..~75% of Nyquist)
+    const usableBins = Math.max(12, Math.floor(data.length * 0.72));
     const bars: number[] = [];
     for (let i = 0; i < barCount; i++) {
-      const val = data[i * step] ?? 0;
-      bars.push(Math.max(0.12, Math.min(1, val / 220)));
+      const t0 = Math.pow(i / barCount, 1.35);
+      const t1 = Math.pow((i + 1) / barCount, 1.35);
+      const startBin = Math.min(usableBins - 1, Math.floor(t0 * usableBins));
+      const endBin = Math.max(startBin + 1, Math.min(usableBins, Math.ceil(t1 * usableBins)));
+      let peak = 0;
+      for (let b = startBin; b < endBin; b++) {
+        if (data[b] > peak) peak = data[b];
+      }
+      const scaled = (peak / 215) * sensitivity;
+      bars.push(Math.max(0.06, Math.min(1, scaled)));
     }
     return bars;
+  }
+
+  public getWaveformSamples(sampleCount = 64, sensitivity = 1.0): number[] {
+    if (!this.analyser || !this.isPlaying) {
+      return Array(sampleCount).fill(0);
+    }
+    const data = new Uint8Array(this.analyser.fftSize);
+    this.analyser.getByteTimeDomainData(data);
+    const step = Math.max(1, Math.floor(data.length / sampleCount));
+    const samples: number[] = [];
+    for (let i = 0; i < sampleCount; i++) {
+      const raw = (data[i * step] ?? 128) - 128;
+      const norm = (raw / 128) * sensitivity;
+      samples.push(Math.max(-1, Math.min(1, norm)));
+    }
+    return samples;
+  }
+
+  public getBassEnergy(sensitivity = 1.0): number {
+    if (!this.analyser || !this.isPlaying) return 0;
+    const data = new Uint8Array(this.analyser.frequencyBinCount);
+    this.analyser.getByteFrequencyData(data);
+    const lowBins = Math.max(4, Math.floor(data.length * 0.16));
+    let sum = 0;
+    for (let i = 0; i < lowBins; i++) {
+      sum += data[i];
+    }
+    const avg = sum / (lowBins * 230);
+    return Math.max(0, Math.min(1, avg * sensitivity));
+  }
+
+  public setBackgroundEndedCallback(cb: (() => void) | null) {
+    this.onBgEndedCb = cb;
+  }
+
+  private ensureBgAudio() {
+    if (!this.bgAudio) {
+      this.bgAudio = new Audio();
+      this.bgAudio.preload = 'auto';
+      this.bgAudio.loop = this.bgLoop;
+      this.bgAudio.volume = this.bgVolume;
+      this.bgAudio.addEventListener('ended', () => {
+        if (!this.bgAudio?.loop) {
+          this.bgPlaying = false;
+          this.onBgEndedCb?.();
+        }
+      });
+    }
+  }
+
+  public async playBackgroundTrack(track: Track) {
+    if (!track.audioUrl) return;
+    this.ensureBgAudio();
+    if (!this.bgAudio) return;
+
+    this.bgTrack = track;
+    this.bgAudio.loop = this.bgLoop;
+    this.bgAudio.volume = this.bgVolume;
+
+    if (this.bgAudio.src !== track.audioUrl) {
+      this.bgAudio.src = track.audioUrl;
+      this.bgAudio.load();
+    }
+
+    this.bgPlaying = true;
+    try {
+      await this.bgAudio.play();
+    } catch {
+      this.bgPlaying = false;
+    }
+  }
+
+  public async resumeBackground() {
+    if (!this.bgTrack || !this.bgTrack.audioUrl) return;
+    await this.playBackgroundTrack(this.bgTrack);
+  }
+
+  public pauseBackground() {
+    this.bgPlaying = false;
+    if (this.bgAudio) {
+      this.bgAudio.pause();
+    }
+  }
+
+  public stopBackground() {
+    this.bgPlaying = false;
+    this.bgTrack = null;
+    if (this.bgAudio) {
+      this.bgAudio.pause();
+      this.bgAudio.removeAttribute('src');
+      this.bgAudio.load();
+    }
+  }
+
+  public setBackgroundVolume(val: number) {
+    this.bgVolume = Math.max(0, Math.min(1, val));
+    if (this.bgAudio) {
+      this.bgAudio.volume = this.bgVolume;
+    }
+  }
+
+  public setBackgroundLoop(loop: boolean) {
+    this.bgLoop = loop;
+    if (this.bgAudio) {
+      this.bgAudio.loop = loop;
+    }
+  }
+
+  public isBackgroundPlaying(): boolean {
+    return this.bgPlaying;
   }
 }
 

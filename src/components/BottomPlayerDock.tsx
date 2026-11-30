@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
-  ChevronDown,
-  ChevronUp,
   Heart,
+  ListMusic,
   Maximize2,
   Pause,
   Play,
@@ -15,8 +14,9 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { RepeatMode, Track } from '../types/music';
+import { RepeatMode, Track, VisualizerMode } from '../types/music';
 import { audioEngine, formatDuration } from '../utils/audioEngine';
+import { AudioVisualizer } from './AudioVisualizer';
 
 interface BottomPlayerDockProps {
   currentTrack: Track | null;
@@ -27,6 +27,11 @@ interface BottomPlayerDockProps {
   shuffle: boolean;
   repeatMode: RepeatMode;
   zenMode: boolean;
+  visualizerMode: VisualizerMode;
+  visualizerSensitivity: number;
+  visualizerColor: string;
+  visualizerDensity: number;
+  visualizerGlow: boolean;
   onToggleZenMode: () => void;
   onTogglePlay: () => void;
   onStop: () => void;
@@ -50,6 +55,11 @@ export const BottomPlayerDock: React.FC<BottomPlayerDockProps> = ({
   shuffle,
   repeatMode,
   zenMode,
+  visualizerMode,
+  visualizerSensitivity,
+  visualizerColor,
+  visualizerDensity,
+  visualizerGlow,
   onToggleZenMode,
   onTogglePlay,
   onStop,
@@ -87,7 +97,18 @@ export const BottomPlayerDock: React.FC<BottomPlayerDockProps> = ({
   const progressPct = Math.min(100, Math.max(0, (currentTime / duration) * 100));
 
   return (
-    <div className="px-3.5 py-2 border-t border-white/[0.08] bg-black/25">
+    <div className="px-3.5 md:px-5 py-2.5 bg-black/25">
+      {visualizerMode !== 'off' && (
+        <AudioVisualizer
+          mode={visualizerMode}
+          isPlaying={isPlaying}
+          sensitivity={visualizerSensitivity}
+          color={visualizerColor}
+          barCount={visualizerDensity}
+          glow={visualizerGlow}
+          className="w-full h-8 md:h-11 mb-1.5"
+        />
+      )}
       {/* Slim Scrubber Row */}
       <div className="flex items-center gap-2 mb-1.5">
         <span className="font-mono-tabular text-[10px] text-zinc-400 min-w-[2.9rem] text-right shrink-0 whitespace-nowrap">
@@ -96,8 +117,11 @@ export const BottomPlayerDock: React.FC<BottomPlayerDockProps> = ({
         <div className="relative flex-1 flex items-center h-3">
           <div className="w-full h-[3px] rounded-full bg-white/15 overflow-hidden pointer-events-none">
             <div
-              className="h-full bg-amber-400 transition-[width] duration-150"
-              style={{ width: `${progressPct}%` }}
+              className="h-full transition-[width] duration-150"
+              style={{
+                width: `${progressPct}%`,
+                backgroundColor: 'var(--cave-accent, #f59e0b)',
+              }}
             />
           </div>
           <input
@@ -119,7 +143,7 @@ export const BottomPlayerDock: React.FC<BottomPlayerDockProps> = ({
 
       {/* Ultra-compact Control Row */}
       <div className="flex items-center justify-between gap-3">
-        {/* Left: Clickable 36px Artwork (opens full original art) + Title */}
+        {/* Left: Clickable 44px Artwork (opens full original art) + Title */}
         <div className="flex items-center gap-2.5 min-w-0 flex-1">
           {currentTrack ? (
             <button
@@ -127,7 +151,7 @@ export const BottomPlayerDock: React.FC<BottomPlayerDockProps> = ({
               onClick={() => onInspectArtwork(currentTrack)}
               title="View original audiobook / track cover art"
               aria-label="View original cover art"
-              className="group relative w-9 h-9 rounded-md overflow-hidden bg-zinc-900 border border-white/10 hover:border-amber-400 shrink-0 transition-colors"
+              className="group relative w-11 h-11 rounded-md overflow-hidden bg-zinc-900 border border-white/10 hover:border-amber-400 shrink-0 transition-colors"
             >
               <img
                 src={currentTrack.artwork}
@@ -136,11 +160,11 @@ export const BottomPlayerDock: React.FC<BottomPlayerDockProps> = ({
                 className="w-full h-full object-cover"
               />
               <span className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                <Maximize2 className="w-3 h-3 text-amber-300" />
+                <Maximize2 className="w-3.5 h-3.5 text-amber-300" />
               </span>
             </button>
           ) : (
-            <div className="w-9 h-9 rounded-md bg-white/[0.05] border border-white/10 shrink-0 flex items-center justify-center text-zinc-500 text-[10px]">
+            <div className="w-11 h-11 rounded-md bg-white/[0.05] border border-white/10 shrink-0 flex items-center justify-center text-zinc-500 text-[10px]">
               --
             </div>
           )}
@@ -212,7 +236,8 @@ export const BottomPlayerDock: React.FC<BottomPlayerDockProps> = ({
             onClick={onTogglePlay}
             disabled={!currentTrack}
             aria-label={isPlaying ? 'Pause' : 'Play'}
-            className="w-8 h-8 rounded-full bg-amber-400 hover:bg-amber-300 text-zinc-950 flex items-center justify-center transition-transform active:scale-95 disabled:opacity-40 shrink-0"
+            style={{ backgroundColor: 'var(--cave-accent, #f59e0b)' }}
+            className="w-8 h-8 md:w-9 md:h-9 rounded-full hover:brightness-110 text-zinc-950 flex items-center justify-center transition-transform active:scale-95 disabled:opacity-40 shrink-0"
           >
             {isPlaying ? (
               <Pause className="w-3.5 h-3.5 fill-current" />
@@ -303,11 +328,15 @@ export const BottomPlayerDock: React.FC<BottomPlayerDockProps> = ({
           <button
             type="button"
             onClick={onToggleZenMode}
-            title={zenMode ? 'Show library tabs' : 'Collapse library to mini-player'}
-            aria-label={zenMode ? 'Show library tabs' : 'Collapse library to mini-player'}
-            className="w-7 h-7 flex items-center justify-center rounded-md text-zinc-400 hover:text-amber-300 hover:bg-white/10 transition-colors"
+            title={zenMode ? 'Open Queue window' : 'Close Queue window'}
+            aria-label={zenMode ? 'Open Queue window' : 'Close Queue window'}
+            className={`w-7 h-7 flex items-center justify-center rounded-md transition-colors ${
+              !zenMode
+                ? 'text-amber-400 bg-amber-400/10'
+                : 'text-zinc-400 hover:text-amber-300 hover:bg-white/10'
+            }`}
           >
-            {zenMode ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+            <ListMusic className="w-4 h-4" />
           </button>
         </div>
       </div>

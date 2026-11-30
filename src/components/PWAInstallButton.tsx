@@ -1,94 +1,166 @@
 import React, { useState } from 'react';
-import { Download, Smartphone } from 'lucide-react';
+import { Download, ExternalLink, X } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 
 interface PWAInstallButtonProps {
-  variant?: 'compact' | 'row';
+  menuItem?: boolean;
+  onSelectMenu?: () => void;
+  showGuide?: boolean;
+  onShowGuideChange?: (open: boolean) => void;
 }
 
-export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'row' }) => {
+export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
+  menuItem = false,
+  onSelectMenu,
+  showGuide: controlledShowGuide,
+  onShowGuideChange,
+}) => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
-  const [showIOSGuide, setShowIOSGuide] = useState(false);
+  const [internalShowGuide, setInternalShowGuide] = useState(false);
+
+  const showGuide = controlledShowGuide ?? internalShowGuide;
+  const setShowGuide = onShowGuideChange ?? setInternalShowGuide;
 
   if (isInstalled) return null;
 
-  if (isInstallable) {
-    if (variant === 'compact') {
-      return (
-        <button
-          type="button"
-          onClick={() => void install()}
-          className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl bg-amber-400 px-3 text-xs font-semibold text-zinc-950 hover:bg-amber-300 transition-colors"
-        >
-          <Download className="h-4 w-4" />
-          <span>Install Symphony No. 9</span>
-        </button>
-      );
-    }
+  const isInIframe = typeof window !== 'undefined' && window.self !== window.top;
+  const standaloneUrl = typeof window !== 'undefined' ? window.location.origin : '/';
 
+  const handleInstallClick = () => {
+    onSelectMenu?.();
+    if (isInstallable) {
+      void install();
+    } else {
+      setShowGuide(true);
+    }
+  };
+
+  if (menuItem) {
     return (
       <button
         type="button"
-        onClick={() => void install()}
-        className="flex min-h-[46px] w-full items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/15 px-3.5 text-left text-sm text-amber-200 hover:bg-amber-500/25 transition-colors"
+        onClick={handleInstallClick}
+        className="w-full h-10 px-3 rounded-xl text-xs font-medium text-zinc-200 hover:text-zinc-100 hover:bg-white/[0.08] flex items-center justify-between gap-3 transition-colors whitespace-nowrap"
       >
-        <span className="flex items-center gap-3">
-          <Download className="h-4 w-4 shrink-0 text-amber-300" />
-          <span>
-            <span className="block font-medium text-white">Install App on Device</span>
-            <span className="block text-[11px] text-amber-200/80">
-              Launch standalone with lock-screen media controls
-            </span>
-          </span>
+        <span className="flex items-center gap-2.5">
+          <Download className="w-4 h-4 text-amber-400 shrink-0" />
+          <span>Install App</span>
         </span>
-        <span className="rounded-lg bg-amber-400 px-2.5 py-1 font-mono text-[11px] font-bold text-zinc-950">
-          Install
+        <span className="text-[11px] text-zinc-400">
+          {isInstallable ? 'Ready' : 'Guide'}
         </span>
       </button>
     );
   }
 
-  if (isIOS) {
+  if (isInstallable) {
     return (
-      <>
-        <button
-          type="button"
-          onClick={() => setShowIOSGuide(true)}
-          className="flex min-h-[44px] w-full items-center gap-3 rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 text-sm text-zinc-200 hover:bg-zinc-900"
-        >
-          <Smartphone className="h-4 w-4 text-amber-400" />
-          <span>Install on iPhone / iPad</span>
-        </button>
-
-        {showIOSGuide && (
-          <div
-            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4"
-            onClick={() => setShowIOSGuide(false)}
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-sm rounded-2xl border border-zinc-800 bg-[#141418] p-5 text-zinc-100 shadow-2xl"
-            >
-              <h3 className="font-display text-base font-semibold text-white">
-                Install Symphony No. 9
-              </h3>
-              <p className="mt-2 text-xs leading-relaxed text-zinc-300">
-                1. Tap the <strong>Share</strong> icon in Safari.<br />
-                2. Scroll down and select <strong>Add to Home Screen</strong>.
-              </p>
-              <button
-                type="button"
-                onClick={() => setShowIOSGuide(false)}
-                className="mt-4 min-h-[42px] w-full rounded-xl bg-amber-400 text-xs font-semibold text-zinc-950 hover:bg-amber-300"
-              >
-                Got it
-              </button>
-            </div>
-          </div>
-        )}
-      </>
+      <button
+        type="button"
+        onClick={() => void install()}
+        title="Install Bill's Cave on Windows or Android"
+        className="h-7 px-2.5 rounded-md bg-white/[0.08] hover:bg-white/[0.15] border border-white/10 text-zinc-100 font-medium text-xs transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0"
+      >
+        <Download className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+        <span className="hidden md:inline">Install App</span>
+      </button>
     );
   }
 
-  return null;
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setShowGuide(true)}
+        title="Install as Windows or Android app"
+        className="h-7 px-2 rounded-md bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-zinc-200 font-medium text-xs transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0"
+      >
+        <Download className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+        <span className="hidden lg:inline">Install App</span>
+      </button>
+
+      {showGuide && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
+          onClick={() => setShowGuide(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-2xl bg-[#0B0D12]/95 border border-white/15 p-5 shadow-2xl text-zinc-100 space-y-3.5"
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <img
+                  src="/pwa-192x192.png"
+                  alt="Bill's Cave app icon"
+                  className="w-11 h-11 rounded-xl border border-white/15 object-cover"
+                />
+                <div>
+                  <h3 className="font-display text-sm font-semibold">Install Bill&apos;s Cave</h3>
+                  <p className="text-[11px] text-zinc-400">Windows &amp; Android App Icon Ready</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowGuide(false)}
+                aria-label="Close"
+                className="w-7 h-7 flex items-center justify-center rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-white/10"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {isInIframe && (
+              <div className="rounded-xl bg-amber-400/10 border border-amber-400/25 p-3 space-y-2">
+                <p className="text-xs text-amber-200 leading-relaxed">
+                  To install with this cover icon (instead of the editor icon), open the standalone app tab first:
+                </p>
+                <a
+                  href={standaloneUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full h-8 rounded-lg bg-amber-400 hover:bg-amber-300 text-zinc-950 font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>Open Standalone App Tab</span>
+                </a>
+              </div>
+            )}
+
+            {isIOS ? (
+              <p className="text-xs text-zinc-300 leading-relaxed">
+                1. Open the standalone tab above in Safari.<br />
+                2. Tap <strong>Share</strong> &rarr; <strong>Add to Home Screen</strong>.
+              </p>
+            ) : (
+              <p className="text-xs text-zinc-300 leading-relaxed">
+                In the standalone tab (Chrome or Edge on Windows / Android), click the <strong>Install</strong> icon in the address bar or browser menu &rarr; <strong>Install Bill&apos;s Cave</strong>.
+              </p>
+            )}
+
+            <div className="flex items-center gap-2 pt-1 border-t border-white/10">
+              <a
+                href="/favicon.ico"
+                download="bills-cave-windows.ico"
+                className="flex-1 h-8 rounded-lg bg-white/[0.07] hover:bg-white/[0.14] text-[11px] font-medium text-zinc-200 flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <Download className="w-3 h-3 text-amber-400" />
+                <span>Windows .ICO</span>
+              </a>
+              <a
+                href="/pwa-512x512.png"
+                download="bills-cave-android-512.png"
+                className="flex-1 h-8 rounded-lg bg-white/[0.07] hover:bg-white/[0.14] text-[11px] font-medium text-zinc-200 flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <Download className="w-3 h-3 text-amber-400" />
+                <span>Android .PNG</span>
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
 };

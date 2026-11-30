@@ -2,21 +2,26 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  Check,
   ChevronDown,
   ChevronRight,
   Disc,
   EyeOff,
   Heart,
+  ListOrdered,
   ListPlus,
   Play,
   Plus,
   RotateCcw,
   Shuffle,
   Trash2,
+  Upload,
   User,
+  X,
 } from 'lucide-react';
 import { NavTab, Playlist, QueueSlot, Track } from '../types/music';
 import { formatDuration } from '../utils/audioEngine';
+import { formatPlaylistTotalHours } from '../utils/audiobookPlaylist';
 import { getSavedTrackPosition } from '../utils/playbackStorage';
 
 interface LibraryViewsProps {
@@ -42,10 +47,15 @@ interface LibraryViewsProps {
   onToggleFavorite: (trackId: string) => void;
   onToggleCloak: (trackId: string) => void;
   onInspectArtwork: (track: Track) => void;
-  onCreatePlaylist: (name: string) => void;
+  onCreatePlaylist: (name: string, initialTrackIds?: string[]) => string;
   onAddToPlaylist: (playlistId: string, trackId: string) => void;
+  onAddManyToPlaylist: (playlistId: string, trackIds: string[]) => void;
   onRemoveFromPlaylist: (playlistId: string, trackId: string) => void;
+  onDeletePlaylist: (playlistId: string) => void;
+  onSortPlaylistNumerically: (playlistId: string) => void;
+  onImportToPlaylist: (playlistId: string) => void;
   onPlayTrackList: (trackIds: string[]) => void;
+  onDeleteTracks: (trackIds: string[]) => void;
   onTriggerAddAudio: () => void;
 }
 
@@ -76,16 +86,27 @@ export const LibraryViews: React.FC<LibraryViewsProps> = ({
   onInspectArtwork,
   onCreatePlaylist,
   onAddToPlaylist,
+  onAddManyToPlaylist,
   onRemoveFromPlaylist,
+  onDeletePlaylist,
+  onSortPlaylistNumerically,
+  onImportToPlaylist,
   onPlayTrackList,
+  onDeleteTracks,
   onTriggerAddAudio,
 }) => {
   const [sortBy, setSortBy] = useState<SortKey>('default');
   const [expandedAlbum, setExpandedAlbum] = useState<string | null>(null);
   const [expandedArtist, setExpandedArtist] = useState<string | null>(null);
   const [expandedPlaylist, setExpandedPlaylist] = useState<string | null>('favorites');
+  const [addingToPlaylistId, setAddingToPlaylistId] = useState<string | null>(null);
   const [newPlaylistName, setNewPlaylistName] = useState('');
-  const [playlistPickerTrackId, setPlaylistPickerTrackId] = useState<string | null>(null);
+  const [pickerFilter, setPickerFilter] = useState('');
+  const [playlistPickerTarget, setPlaylistPickerTarget] = useState<{
+    label: string;
+    trackIds: string[];
+  } | null>(null);
+  const [inlineNewPlaylistName, setInlineNewPlaylistName] = useState('');
 
   const trackMap = useMemo(() => {
     const map = new Map<string, Track>();
@@ -344,39 +365,31 @@ export const LibraryViews: React.FC<LibraryViewsProps> = ({
                   <Trash2 className="w-3 h-3" />
                 </button>
               ) : (
-                <div className="relative">
+                <>
                   <button
                     type="button"
                     onClick={() =>
-                      setPlaylistPickerTrackId((prev) => (prev === track.id ? null : track.id))
+                      setPlaylistPickerTarget({
+                        label: track.title,
+                        trackIds: [track.id],
+                      })
                     }
                     title="Add to playlist"
                     aria-label="Add to playlist"
-                    className="w-7 h-7 flex items-center justify-center rounded-md text-zinc-400 hover:text-zinc-100 hover:bg-white/10 transition-colors"
+                    className="w-7 h-7 flex items-center justify-center rounded-md text-zinc-400 hover:text-amber-300 hover:bg-white/10 transition-colors"
                   >
                     <Plus className="w-3.5 h-3.5" />
                   </button>
-                  {playlistPickerTrackId === track.id && (
-                    <div className="absolute right-0 top-8 z-30 w-40 rounded-lg bg-zinc-950/95 border border-white/15 p-1 shadow-xl backdrop-blur-lg">
-                      <p className="px-2 py-0.5 text-[10px] font-medium text-zinc-400">
-                        Add to playlist
-                      </p>
-                      {playlists.map((pl) => (
-                        <button
-                          key={pl.id}
-                          type="button"
-                          onClick={() => {
-                            onAddToPlaylist(pl.id, track.id);
-                            setPlaylistPickerTrackId(null);
-                          }}
-                          className="w-full text-left px-2 py-1 text-[11px] text-zinc-200 hover:bg-white/10 rounded truncate"
-                        >
-                          {pl.name}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                  <button
+                    type="button"
+                    onClick={() => onDeleteTracks([track.id])}
+                    title={`Delete ${track.title}`}
+                    aria-label={`Delete ${track.title}`}
+                    className="w-7 h-7 flex items-center justify-center rounded-md text-zinc-500 hover:text-rose-400 hover:bg-white/10 transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </>
               )}
             </>
           )}
@@ -386,7 +399,7 @@ export const LibraryViews: React.FC<LibraryViewsProps> = ({
   };
 
   return (
-    <div className="flex flex-col h-full min-h-0 overflow-hidden">
+    <div className="relative flex flex-col h-full min-h-0 overflow-hidden">
       {/* QUEUE TAB */}
       {activeTab === 'queue' && activeQueue && (
         <>
@@ -605,14 +618,39 @@ export const LibraryViews: React.FC<LibraryViewsProps> = ({
                     )}
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => onPlayTrackList(album.tracks.map((t) => t.id))}
-                    className="h-7 px-2.5 rounded-md bg-white/[0.07] hover:bg-amber-400 hover:text-zinc-950 text-[11px] font-medium text-zinc-200 flex items-center gap-1 transition-colors shrink-0"
-                  >
-                    <Play className="w-3 h-3 fill-current" />
-                    <span>Play</span>
-                  </button>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPlaylistPickerTarget({
+                          label: album.name,
+                          trackIds: album.tracks.map((t) => t.id),
+                        })
+                      }
+                      title="Add album / audiobook to playlist"
+                      aria-label={`Add ${album.name} to playlist`}
+                      className="h-7 px-2 rounded-md bg-white/[0.06] hover:bg-white/[0.14] text-[11px] font-medium text-zinc-200 flex items-center gap-1 transition-colors"
+                    >
+                      <Plus className="w-3 h-3 text-amber-400" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onPlayTrackList(album.tracks.map((t) => t.id))}
+                      className="h-7 px-2.5 rounded-md bg-white/[0.07] hover:bg-amber-400 hover:text-zinc-950 text-[11px] font-medium text-zinc-200 flex items-center gap-1 transition-colors shrink-0"
+                    >
+                      <Play className="w-3 h-3 fill-current" />
+                      <span>Play</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onDeleteTracks(album.tracks.map((t) => t.id))}
+                      title={`Delete ${album.name}`}
+                      aria-label={`Delete album ${album.name}`}
+                      className="w-7 h-7 rounded-md text-zinc-500 hover:text-rose-400 hover:bg-white/[0.08] flex items-center justify-center transition-colors"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
 
                 {isOpen && (
@@ -682,14 +720,25 @@ export const LibraryViews: React.FC<LibraryViewsProps> = ({
                     )}
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => onPlayTrackList(artist.tracks.map((t) => t.id))}
-                    className="h-7 px-2.5 rounded-md bg-white/[0.07] hover:bg-amber-400 hover:text-zinc-950 text-[11px] font-medium text-zinc-200 flex items-center gap-1 transition-colors shrink-0"
-                  >
-                    <Play className="w-3 h-3 fill-current" />
-                    <span>Play</span>
-                  </button>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => onPlayTrackList(artist.tracks.map((t) => t.id))}
+                      className="h-7 px-2.5 rounded-md bg-white/[0.07] hover:bg-amber-400 hover:text-zinc-950 text-[11px] font-medium text-zinc-200 flex items-center gap-1 transition-colors shrink-0"
+                    >
+                      <Play className="w-3 h-3 fill-current" />
+                      <span>Play</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onDeleteTracks(artist.tracks.map((t) => t.id))}
+                      title={`Delete all tracks by ${artist.name}`}
+                      aria-label={`Delete all tracks by ${artist.name}`}
+                      className="w-7 h-7 rounded-md text-zinc-500 hover:text-rose-400 hover:bg-white/[0.08] flex items-center justify-center transition-colors"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
 
                 {isOpen && (
@@ -716,8 +765,11 @@ export const LibraryViews: React.FC<LibraryViewsProps> = ({
             onSubmit={(e) => {
               e.preventDefault();
               if (!newPlaylistName.trim()) return;
-              onCreatePlaylist(newPlaylistName.trim());
+              const newId = onCreatePlaylist(newPlaylistName.trim());
               setNewPlaylistName('');
+              setPickerFilter('');
+              setExpandedPlaylist(newId);
+              setAddingToPlaylistId(newId);
             }}
             className="flex items-center gap-1.5"
           >
@@ -725,14 +777,14 @@ export const LibraryViews: React.FC<LibraryViewsProps> = ({
               type="text"
               value={newPlaylistName}
               onChange={(e) => setNewPlaylistName(e.target.value)}
-              placeholder="New playlist..."
+              placeholder="Create playlist (e.g. Fantasy Audiobooks)..."
               aria-label="New playlist name"
-              className="flex-1 h-7 px-2.5 rounded-md bg-white/[0.05] border border-white/10 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-amber-400"
+              className="flex-1 h-8 px-2.5 rounded-lg bg-white/[0.05] border border-white/10 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-amber-400"
             />
             <button
               type="submit"
               disabled={!newPlaylistName.trim()}
-              className="h-7 px-3 rounded-md bg-white/[0.09] hover:bg-amber-400 hover:text-zinc-950 disabled:opacity-40 text-[11px] font-medium text-zinc-200 transition-colors shrink-0"
+              className="h-8 px-3 rounded-lg bg-amber-400 hover:bg-amber-300 text-zinc-950 disabled:opacity-40 text-[11px] font-semibold transition-colors shrink-0"
             >
               Create
             </button>
@@ -786,73 +838,407 @@ export const LibraryViews: React.FC<LibraryViewsProps> = ({
             )}
           </div>
 
-          {/* Custom Playlists */}
+          {/* Custom & Auto-Grouped Audiobook Playlists */}
           {playlists.map((pl) => {
             const plTracks = pl.trackIds
               .map((id) => trackMap.get(id))
               .filter((t): t is Track => Boolean(t));
+            const totalSeconds = plTracks.reduce((acc, t) => acc + (t.duration || 0), 0);
+            const artTrack = plTracks.find((t) => t.hasOriginalArt) ?? plTracks[0] ?? null;
+            const unitLabel = pl.isAutoAudiobook
+              ? plTracks.length === 1
+                ? 'part'
+                : 'parts'
+              : plTracks.length === 1
+                ? 'track'
+                : 'tracks';
             const isOpen = expandedPlaylist === pl.id;
+            const isAdding = addingToPlaylistId === pl.id;
+            const plTrackSet = new Set(pl.trackIds);
+            const pickerQ = pickerFilter.trim().toLowerCase();
+            const pickableTracks = pickerQ
+              ? tracks.filter(
+                  (t) =>
+                    t.title.toLowerCase().includes(pickerQ) ||
+                    t.album.toLowerCase().includes(pickerQ) ||
+                    t.artist.toLowerCase().includes(pickerQ)
+                )
+              : tracks;
+
             return (
               <div
                 key={pl.id}
                 className="rounded-xl border border-white/[0.07] bg-white/[0.03] overflow-hidden"
               >
-                <div className="flex items-center justify-between gap-2.5 px-2.5 py-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setExpandedPlaylist(isOpen ? null : pl.id)}
-                    className="flex items-center gap-2.5 min-w-0 flex-1 text-left"
-                  >
-                    <div className="w-8 h-8 rounded-md overflow-hidden bg-zinc-900 border border-white/10 shrink-0 flex items-center justify-center text-[10px] text-zinc-500">
-                      {plTracks[0] ? (
+                <div className="flex items-center justify-between gap-2 px-2.5 py-1.5">
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    {artTrack ? (
+                      <button
+                        type="button"
+                        onClick={() => onInspectArtwork(artTrack)}
+                        title={`View cover art for ${pl.name}`}
+                        aria-label={`View cover art for ${pl.name}`}
+                        className="w-11 h-11 rounded-md overflow-hidden bg-zinc-900 border border-white/10 hover:border-amber-400 shrink-0 transition-colors"
+                      >
                         <img
-                          src={plTracks[0].artwork}
+                          src={artTrack.artwork}
                           alt={pl.name}
                           referrerPolicy="no-referrer"
                           className="w-full h-full object-cover"
                         />
-                      ) : (
-                        'PL'
-                      )}
-                    </div>
-                    <div className="min-w-0 flex-1">
+                      </button>
+                    ) : (
+                      <div className="w-11 h-11 rounded-md overflow-hidden bg-zinc-900 border border-white/10 shrink-0 flex items-center justify-center text-[10px] text-zinc-500">
+                        PL
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setExpandedPlaylist(isOpen ? null : pl.id)}
+                      className="min-w-0 flex-1 text-left"
+                    >
                       <p className="text-xs font-semibold text-zinc-100 truncate">{pl.name}</p>
-                      <p className="text-[11px] text-zinc-400 truncate">
-                        {plTracks.length} {plTracks.length === 1 ? 'track' : 'tracks'}
+                      <p className="text-[11px] text-zinc-400 truncate font-mono-tabular">
+                        {plTracks.length} {unitLabel} · {formatPlaylistTotalHours(totalSeconds)}
                       </p>
-                    </div>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onPlayTrackList(plTracks.map((t) => t.id))}
-                    disabled={plTracks.length === 0}
-                    className="h-7 px-2.5 rounded-md bg-white/[0.07] hover:bg-amber-400 hover:text-zinc-950 disabled:opacity-40 text-[11px] font-medium text-zinc-200 flex items-center gap-1 transition-colors shrink-0"
-                  >
-                    <Play className="w-3 h-3 fill-current" />
-                    <span>Play</span>
-                  </button>
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setExpandedPlaylist(pl.id);
+                        setPickerFilter('');
+                        setAddingToPlaylistId(isAdding ? null : pl.id);
+                      }}
+                      title="Add audiobooks or tracks to this playlist"
+                      aria-label={`Add audiobooks to ${pl.name}`}
+                      className={`h-7 px-2 rounded-md text-[11px] font-medium flex items-center gap-1 transition-colors ${
+                        isAdding
+                          ? 'bg-amber-400 text-zinc-950 font-semibold'
+                          : 'bg-white/[0.07] hover:bg-white/[0.15] text-zinc-200'
+                      }`}
+                    >
+                      <Plus className="w-3 h-3" />
+                      <span>Add</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onPlayTrackList(plTracks.map((t) => t.id))}
+                      disabled={plTracks.length === 0}
+                      className="h-7 px-2.5 rounded-md bg-white/[0.07] hover:bg-amber-400 hover:text-zinc-950 disabled:opacity-40 text-[11px] font-medium text-zinc-200 flex items-center gap-1 transition-colors"
+                    >
+                      <Play className="w-3 h-3 fill-current" />
+                      <span>Play</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onDeletePlaylist(pl.id)}
+                      title={`Delete ${pl.name}`}
+                      aria-label={`Delete playlist ${pl.name}`}
+                      className="w-7 h-7 rounded-md text-zinc-500 hover:text-rose-400 hover:bg-white/[0.08] flex items-center justify-center transition-colors"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
 
                 {isOpen && (
-                  <div className="border-t border-white/[0.06] px-1.5 py-1 space-y-0.5">
+                  <div className="border-t border-white/[0.06] px-2 py-1.5 space-y-1.5">
+                    {/* Playlist Quick Action Strip */}
+                    <div className="flex flex-wrap items-center gap-1.5 px-0.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPickerFilter('');
+                          setAddingToPlaylistId(isAdding ? null : pl.id);
+                        }}
+                        className={`h-7 px-2.5 rounded-md text-[11px] font-medium flex items-center gap-1 transition-colors ${
+                          isAdding
+                            ? 'bg-amber-400/20 text-amber-300 border border-amber-400/35'
+                            : 'bg-white/[0.06] hover:bg-white/[0.12] text-zinc-200'
+                        }`}
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>{isAdding ? 'Done Adding' : 'Add Audiobooks'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => onImportToPlaylist(pl.id)}
+                        className="h-7 px-2.5 rounded-md bg-white/[0.06] hover:bg-white/[0.12] text-[11px] font-medium text-zinc-200 flex items-center gap-1 transition-colors"
+                      >
+                        <Upload className="w-3 h-3 text-amber-400" />
+                        <span>Upload Into Playlist</span>
+                      </button>
+
+                      {plTracks.length >= 2 && (
+                        <button
+                          type="button"
+                          onClick={() => onSortPlaylistNumerically(pl.id)}
+                          title="Sort audiobooks in numerical order (1, 2, 3...)"
+                          className="h-7 px-2.5 rounded-md bg-white/[0.06] hover:bg-white/[0.12] text-[11px] font-medium text-zinc-200 flex items-center gap-1 transition-colors"
+                        >
+                          <ListOrdered className="w-3 h-3 text-amber-400" />
+                          <span>Sort 1→N</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Inline Audiobook / Track Picker */}
+                    {isAdding && (
+                      <div className="rounded-lg bg-black/35 border border-white/[0.08] p-2 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-medium text-amber-300">
+                            Tap audiobooks or songs to add:
+                          </span>
+                          {pickableTracks.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onAddManyToPlaylist(
+                                  pl.id,
+                                  pickableTracks.map((t) => t.id)
+                                )
+                              }
+                              className="text-[10px] font-medium text-zinc-300 hover:text-amber-300"
+                            >
+                              Add All ({pickableTracks.length})
+                            </button>
+                          )}
+                        </div>
+
+                        {tracks.length > 4 && (
+                          <input
+                            type="text"
+                            value={pickerFilter}
+                            onChange={(e) => setPickerFilter(e.target.value)}
+                            placeholder="Filter audiobooks to add..."
+                            aria-label="Filter audiobooks to add"
+                            className="w-full h-7 px-2.5 rounded-md bg-white/[0.05] border border-white/10 text-[11px] text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-amber-400"
+                          />
+                        )}
+
+                        {pickableTracks.length === 0 ? (
+                          <div className="py-3 text-center space-y-1.5">
+                            <p className="text-[11px] text-zinc-400">
+                              No audiobooks or tracks in your library yet.
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => onImportToPlaylist(pl.id)}
+                              className="h-7 px-3 rounded-md bg-amber-400 hover:bg-amber-300 text-zinc-950 text-[11px] font-semibold inline-flex items-center gap-1"
+                            >
+                              <Upload className="w-3 h-3" />
+                              <span>Upload Audiobook</span>
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="max-h-40 overflow-y-auto cave-scroll space-y-0.5">
+                            {pickableTracks.map((t) => {
+                              const alreadyIn = plTrackSet.has(t.id);
+                              return (
+                                <button
+                                  key={t.id}
+                                  type="button"
+                                  onClick={() =>
+                                    alreadyIn
+                                      ? onRemoveFromPlaylist(pl.id, t.id)
+                                      : onAddToPlaylist(pl.id, t.id)
+                                  }
+                                  className={`w-full flex items-center justify-between gap-2 px-2 py-1 rounded-md text-left transition-colors ${
+                                    alreadyIn
+                                      ? 'bg-amber-400/15 text-amber-200'
+                                      : 'hover:bg-white/[0.07] text-zinc-200'
+                                  }`}
+                                >
+                                  <div className="flex items-center gap-2 min-w-0 flex-1">
+                                    <img
+                                      src={t.artwork}
+                                      alt={t.title}
+                                      referrerPolicy="no-referrer"
+                                      className="w-7 h-7 rounded object-cover border border-white/10 shrink-0"
+                                    />
+                                    <div className="min-w-0 flex-1">
+                                      <p className="text-[11px] font-medium truncate">{t.title}</p>
+                                      <p className="text-[10px] text-zinc-400 truncate font-mono-tabular">
+                                        {t.artist} · {formatDuration(t.duration)}
+                                      </p>
+                                    </div>
+                                  </div>
+                                  <span
+                                    className={`text-[10px] font-semibold px-2 py-0.5 rounded shrink-0 flex items-center gap-1 ${
+                                      alreadyIn
+                                        ? 'bg-amber-400 text-zinc-950'
+                                        : 'bg-white/[0.08] text-zinc-200'
+                                    }`}
+                                  >
+                                    {alreadyIn ? (
+                                      <>
+                                        <Check className="w-2.5 h-2.5" />
+                                        <span>Added</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Plus className="w-2.5 h-2.5" />
+                                        <span>Add</span>
+                                      </>
+                                    )}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Playlist Tracks */}
                     {plTracks.length === 0 ? (
-                      <p className="px-2 py-2 text-[11px] text-zinc-500">
-                        Use + on any track to add it here.
-                      </p>
-                    ) : (
-                      plTracks.map((track, idx) =>
-                        renderTrackRow(track, {
-                          indexLabel: idx,
-                          onPlay: () => onPlayTrackDirect(track.id),
-                          playlistId: pl.id,
-                        })
+                      !isAdding && (
+                        <p className="px-2 py-2 text-[11px] text-zinc-500">
+                          Empty playlist. Tap <strong>Add Audiobooks</strong> or{' '}
+                          <strong>Upload Into Playlist</strong> above.
+                        </p>
                       )
+                    ) : (
+                      <div className="space-y-0.5">
+                        {plTracks.map((track, idx) =>
+                          renderTrackRow(track, {
+                            indexLabel: idx,
+                            onPlay: () => onPlayTrackDirect(track.id),
+                            playlistId: pl.id,
+                          })
+                        )}
+                      </div>
                     )}
                   </div>
                 )}
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* IN-WINDOW ADD TO PLAYLIST SHEET (Never clipped by scroll containers) */}
+      {playlistPickerTarget && (
+        <div
+          className="absolute inset-0 z-30 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3"
+          onClick={() => setPlaylistPickerTarget(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Add to playlist"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-xl bg-[#0B0D12]/98 border border-white/15 p-3 shadow-2xl space-y-2.5 max-h-[90%] flex flex-col"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-zinc-100">Add to Playlist</p>
+                <p className="text-[11px] text-zinc-400 truncate">
+                  {playlistPickerTarget.label}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPlaylistPickerTarget(null)}
+                aria-label="Close playlist picker"
+                className="w-7 h-7 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-white/10 flex items-center justify-center shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Create New Playlist & Add Immediately */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!inlineNewPlaylistName.trim()) return;
+                onCreatePlaylist(inlineNewPlaylistName.trim(), playlistPickerTarget.trackIds);
+                setInlineNewPlaylistName('');
+                setPlaylistPickerTarget(null);
+              }}
+              className="flex items-center gap-1.5"
+            >
+              <input
+                type="text"
+                value={inlineNewPlaylistName}
+                onChange={(e) => setInlineNewPlaylistName(e.target.value)}
+                placeholder="New playlist name..."
+                aria-label="Create new playlist and add"
+                className="flex-1 h-8 px-2.5 rounded-lg bg-white/[0.06] border border-white/15 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-amber-400"
+              />
+              <button
+                type="submit"
+                disabled={!inlineNewPlaylistName.trim()}
+                className="h-8 px-2.5 rounded-lg bg-amber-400 hover:bg-amber-300 disabled:opacity-40 text-zinc-950 text-[11px] font-semibold shrink-0"
+              >
+                Create &amp; Add
+              </button>
+            </form>
+
+            <div className="flex-1 overflow-y-auto cave-scroll space-y-1">
+              {playlists.length === 0 ? (
+                <p className="py-3 text-center text-[11px] text-zinc-500">
+                  No playlists yet. Enter a name above to create one!
+                </p>
+              ) : (
+                playlists.map((pl) => {
+                  const allIncluded = playlistPickerTarget.trackIds.every((id) =>
+                    pl.trackIds.includes(id)
+                  );
+                  return (
+                    <button
+                      key={pl.id}
+                      type="button"
+                      onClick={() => {
+                        if (allIncluded) {
+                          playlistPickerTarget.trackIds.forEach((id) =>
+                            onRemoveFromPlaylist(pl.id, id)
+                          );
+                        } else {
+                          onAddManyToPlaylist(pl.id, playlistPickerTarget.trackIds);
+                        }
+                      }}
+                      className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-left transition-colors ${
+                        allIncluded
+                          ? 'bg-amber-400/15 border border-amber-400/35 text-amber-200'
+                          : 'bg-white/[0.04] hover:bg-white/[0.08] border border-transparent text-zinc-200'
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-medium truncate">{pl.name}</p>
+                        <p className="text-[10px] text-zinc-400 font-mono-tabular">
+                          {pl.trackIds.length} {pl.trackIds.length === 1 ? 'item' : 'items'}
+                        </p>
+                      </div>
+                      <span
+                        className={`text-[10px] font-semibold px-2 py-0.5 rounded flex items-center gap-1 shrink-0 ${
+                          allIncluded
+                            ? 'bg-amber-400 text-zinc-950'
+                            : 'bg-white/[0.08] text-zinc-200'
+                        }`}
+                      >
+                        {allIncluded ? (
+                          <>
+                            <Check className="w-2.5 h-2.5" />
+                            <span>Added</span>
+                          </>
+                        ) : (
+                          <>
+                            <Plus className="w-2.5 h-2.5" />
+                            <span>Add</span>
+                          </>
+                        )}
+                      </span>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>
         </div>
       )}
     </div>

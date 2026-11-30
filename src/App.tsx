@@ -1,3927 +1,1799 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Search, X } from 'lucide-react';
+import { BottomPlayerDock } from './components/BottomPlayerDock';
+import { FeaturesPanel } from './components/FeaturesPanel';
+import { LibraryViews } from './components/LibraryViews';
+import { MusicoletNavTabs } from './components/MusicoletNavTabs';
+import { NowPlayingArtView } from './components/NowPlayingArtView';
+import { TopFeatureBar } from './components/TopFeatureBar';
 import {
-  FileCode2,
-  FileText,
-  FolderOpen,
-  HardDrive,
-  Lock,
-  Music,
-  Pause,
-  Play,
-  ShieldCheck,
-  SkipForward,
-  Wallpaper,
-} from 'lucide-react';
+  COVER_MIDNIGHT_ECHOES,
+  INITIAL_PLAYLISTS,
+  INITIAL_QUEUES,
+  INITIAL_TRACKS,
+  INITIAL_WALLPAPERS,
+} from './data/libraryData';
 import {
-  AiVoiceReaderProfile,
-  AudiobookBookmark,
-  DeviceFileEntry,
-  GestureLockSettings,
-  MainWorkspace,
-  PdfDocState,
-  PdfThemeId,
-  PermissionState,
-  SavedLinkItem,
-  TrackMetadata,
-  UserPlaylist,
-  WallpaperConfig,
-  WallpaperItem,
-} from './types';
+  EqSettings,
+  FeatureSection,
+  NavTab,
+  Playlist,
+  QueueSlot,
+  RepeatMode,
+  Track,
+  VisualizerMode,
+  WallpaperAppearance,
+  WallpaperPreset,
+} from './types/music';
+import { audioEngine } from './utils/audioEngine';
 import {
-  CURRENT_META_PARSER_VERSION,
-  DEFAULT_PERMISSIONS,
-  DEFAULT_WALLPAPER_CONFIG,
-  StoredTrackRecord,
-  clearAllUploadedLibraryData,
-  deleteFallbackFile,
-  deletePdfState,
-  deletePlaylist as dbDeletePlaylist,
-  deleteTrackRecord,
-  deleteUniverseImage,
-  deleteWallpaper as dbDeleteWallpaper,
-  loadActivePdfTheme,
-  loadActiveVoiceReaderId,
-  loadAllTrackRecords,
-  loadCachedLibrarySnapshot,
-  loadCustomVoiceReaders,
-  loadFallbackFiles,
-  loadGestureLockSettings,
-  loadPdfStates,
-  loadPermissions,
-  loadPlaylists,
-  loadRootDirectoryHandle,
-  loadSavedLinks,
-  loadTtsServerUrl,
-  loadUniverseImages,
-  loadWallpaperConfig,
-  loadWallpapers,
-  requestPersistentStorage,
-  saveActivePdfTheme,
-  saveActiveVoiceReaderId,
-  saveCachedLibrarySnapshot,
-  saveCustomVoiceReaders,
-  saveTtsServerUrl,
-  saveFallbackFilesBatch,
-  saveGestureLockSettings,
-  savePdfState,
-  savePermissions,
-  savePlaylist,
-  saveRootDirectoryHandle,
-  saveSavedLinks,
-  saveTrackRecord,
-  saveUniverseImage,
-  saveWallpaper,
-  saveWallpaperConfig,
-  trackMetadataFromRecord,
-} from './lib/storage';
+  autoBuildAudiobookPlaylists,
+  compareTracksNumerically,
+  extractAudiobookSeries,
+} from './utils/audiobookPlaylist';
+import { extractAudioMetadata } from './utils/audioMetadata';
+import { applyCaveAccentColor } from './utils/colorUtils';
 import {
-  DEFAULT_GESTURE_LOCK_SETTINGS,
-  hashGesturePattern,
-  isEntryInLockedFolder,
-  normalizeFolderPath,
-} from './lib/gestureSecurity';
-import { DEFAULT_AI_VOICE_READERS } from './lib/voiceReaders';
-import {
-  categorizeFile,
-  createSubfolderInHandle,
-  deleteEntryFromHandle,
-  fallbackRecordsToEntries,
-  fileListToEntriesAsync,
-  findFolderCoverEntry,
-  isAudiobookDuration,
-  materializeFileBlob,
-  observeDirectoryHandle,
-  probeAudioDuration,
-  queryDirectoryPermissionState,
-  renameEntryInHandle,
-  resolveEntryFile,
-  scanDirectoryHandle,
-  verifyDirectoryPermission,
-  writeUploadedFilesToDirectory,
-} from './lib/fileSystem';
-import {
-  checkNativeStoragePermissions,
-  createNativeFolder,
-  dataUrlToBlob,
-  deleteNativeFile,
-  getNativeAudioMetadata,
-  isNativeAndroidStorageAvailable,
-  renameNativeFile,
-  requestNativeOverlayPermission,
-  requestNativeStorageAccess,
-  scanNativeInternalStorage,
-} from './lib/nativeStorage';
-import { parseAudioFileTags } from './lib/id3';
-import { compareFolderPaths, compareNatural } from './lib/sorting';
-import { DEFAULT_PDF_THEME, PDF_THEME_PRESETS, generatePdfThumbnail } from './lib/pdfEngine';
-import { WallpaperPalette, extractWallpaperPalette } from './lib/artworkPalette';
-import { WallpaperLayer } from './components/WallpaperLayer';
-import { PermissionsSheet } from './components/PermissionsSheet';
-import { AudioWorkspace } from './components/AudioWorkspace';
-import { PdfWorkspace } from './components/PdfWorkspace';
-import { PdfReaderModal } from './components/PdfReaderModal';
-import { FilesWorkspace } from './components/FilesWorkspace';
-import { WallpaperStudio } from './components/WallpaperStudio';
-import { ArtworkEditorModal } from './components/ArtworkEditorModal';
-import { GestureLockModal, GestureLockModalMode } from './components/GestureLockModal';
-import { GestureSecurityModal } from './components/GestureSecurityModal';
-import { PWAInstallButton } from './components/PWAInstallButton';
-import {
-  blobToLockScreenDataUrl,
-  clearAndroidMediaNotification,
-  getCachedLockScreenArtworkDataUrl,
-  setNativeFloatingOverlay,
-  subscribeNativeMediaActions,
-  syncAndroidMediaNotification,
-  updateAndroidMediaPosition,
-} from './lib/mediaNotification';
+  buildTrackFingerprint,
+  deleteTracksFromStorage,
+  deleteWallpaperFromStorage,
+  getLooseFingerprintFromFingerprint,
+  getSavedTrackPosition,
+  loadPersistedPlayerState,
+  loadSavedPositions,
+  loadStoredTracks,
+  loadStoredWallpapers,
+  persistPositions,
+  savePersistedPlayerState,
+  saveTrackToStorage,
+  saveWallpaperToStorage,
+  updateStoredTrackMetadata,
+} from './utils/playbackStorage';
 
 export default function App() {
-  const [workspace, setWorkspace] = useState<MainWorkspace>(() => {
-    try {
-      const saved = localStorage.getItem('symphony_active_workspace_v1') as MainWorkspace | null;
-      if (saved === 'audio' || saved === 'pdf' || saved === 'files' || saved === 'wallpapers') {
-        return saved;
-      }
-    } catch {
-      // ignore
-    }
-    return 'audio';
+  const initialSavedState = useMemo(() => loadPersistedPlayerState(), []);
+  const initialPositions = useMemo(() => loadSavedPositions(), []);
+
+  const [tracks, setTracks] = useState<Track[]>(INITIAL_TRACKS);
+  const [queues, setQueues] = useState<QueueSlot[]>(() =>
+    initialSavedState?.queues?.length ? initialSavedState.queues : INITIAL_QUEUES
+  );
+  const [activeQueueId, setActiveQueueId] = useState<string>(() => {
+    const qs = initialSavedState?.queues?.length ? initialSavedState.queues : INITIAL_QUEUES;
+    const savedId = initialSavedState?.activeQueueId;
+    return qs.some((q) => q.id === savedId) ? savedId! : qs[0].id;
   });
-  const [entries, setEntries] = useState<DeviceFileEntry[]>([]);
-  const [folders, setFolders] = useState<string[]>([]);
-  const [rootHandle, setRootHandle] = useState<FileSystemDirectoryHandle | null>(null);
-  const [needsReconnect, setNeedsReconnect] = useState(false);
-  const [syncing, setSyncing] = useState(false);
+  const [playlists, setPlaylists] = useState<Playlist[]>(() =>
+    Array.isArray(initialSavedState?.playlists) ? initialSavedState.playlists : INITIAL_PLAYLISTS
+  );
 
-  const [permissions, setPermissions] = useState<PermissionState>(DEFAULT_PERMISSIONS);
-  const [permissionsOpen, setPermissionsOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<NavTab>('queue');
+  const [searchQuery, setSearchQuery] = useState('');
 
-  // Audio metadata, playlists, and cover URL cache
-  const [trackRecords, setTrackRecords] = useState<Record<string, StoredTrackRecord>>({});
-  const [coverUrls, setCoverUrls] = useState<Record<string, string>>({});
-  const [playlists, setPlaylists] = useState<UserPlaylist[]>([]);
-
-  // Audio player state
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const currentObjectUrlRef = useRef<string | null>(null);
-  const [queueIds, setQueueIds] = useState<string[]>(() => {
-    try {
-      const raw = localStorage.getItem('symphony_queue_ids_v1');
-      const parsed = raw ? (JSON.parse(raw) as unknown) : null;
-      return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
-    } catch {
-      return [];
-    }
-  });
-  const [currentTrackId, setCurrentTrackId] = useState<string | null>(null);
-  const restoredTrackIdRef = useRef<string | null>(
-    (() => {
-      try {
-        return localStorage.getItem('symphony_last_track_id_v1');
-      } catch {
-        return null;
-      }
-    })()
+  // Playback state & exact-moment position memory (hours, minutes, exact seconds)
+  const [currentTrackId, setCurrentTrackId] = useState<string | null>(
+    () => initialSavedState?.lastTrackId ?? null
   );
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
-  const [duration, setDuration] = useState(0);
-  const [shuffle, setShuffle] = useState(false);
-  const [repeatMode, setRepeatMode] = useState<'off' | 'all' | 'one'>('off');
-  const [volume, setVolume] = useState(0.95);
-  const [audiobookSpeed, setAudiobookSpeed] = useState<number>(() => {
+  const [savedPositions, setSavedPositions] = useState<Record<string, number>>(initialPositions);
+  const [volume, setVolume] = useState(() =>
+    typeof initialSavedState?.volume === 'number' ? initialSavedState.volume : 0.78
+  );
+  const [isMuted, setIsMuted] = useState(() => Boolean(initialSavedState?.isMuted));
+  const [shuffle, setShuffle] = useState(() => Boolean(initialSavedState?.shuffle));
+  const [repeatMode, setRepeatMode] = useState<RepeatMode>(
+    () => initialSavedState?.repeatMode ?? 'all'
+  );
+
+  // Bill's Cave features state (rendered inside unified main window)
+  const [activeFeatureSection, setActiveFeatureSection] = useState<FeatureSection>('all');
+  const [zenMode, setZenMode] = useState(true);
+  const [isDraggingAudio, setIsDraggingAudio] = useState(false);
+  const [inspectingTrackId, setInspectingTrackId] = useState<string | null>(null);
+  const [visualizerMode, setVisualizerMode] = useState<VisualizerMode>(
+    () => initialSavedState?.visualizerMode ?? 'bars'
+  );
+  const [visualizerSensitivity, setVisualizerSensitivity] = useState<number>(() =>
+    typeof initialSavedState?.visualizerSensitivity === 'number'
+      ? initialSavedState.visualizerSensitivity
+      : 1.1
+  );
+  const [visualizerColor, setVisualizerColor] = useState<string>(
+    () => initialSavedState?.visualizerColor ?? '#f59e0b'
+  );
+  const [visualizerDensity, setVisualizerDensity] = useState<number>(() =>
+    typeof initialSavedState?.visualizerDensity === 'number'
+      ? initialSavedState.visualizerDensity
+      : 44
+  );
+  const [visualizerGlow, setVisualizerGlow] = useState<boolean>(() =>
+    typeof initialSavedState?.visualizerGlow === 'boolean'
+      ? initialSavedState.visualizerGlow
+      : true
+  );
+  const [syncAccentColor, setSyncAccentColor] = useState<boolean>(() =>
+    typeof initialSavedState?.syncAccentColor === 'boolean'
+      ? initialSavedState.syncAccentColor
+      : true
+  );
+
+  // Background ambient loop state (rain, storm, songs under audiobook)
+  const [bgTrackId, setBgTrackId] = useState<string | null>(
+    () => initialSavedState?.bgTrackId ?? null
+  );
+  const [bgPlaying, setBgPlaying] = useState(false);
+  const [bgVolume, setBgVolume] = useState(() =>
+    typeof initialSavedState?.bgVolume === 'number' ? initialSavedState.bgVolume : 0.28
+  );
+  const [bgLoop, setBgLoop] = useState(() =>
+    typeof initialSavedState?.bgLoop === 'boolean' ? initialSavedState.bgLoop : true
+  );
+
+  // Cloak Access state
+  const [cloakPin, setCloakPin] = useState<string>(() => {
     try {
-      const saved = parseFloat(localStorage.getItem('symphony_audiobook_speed_v1') || '1');
-      return Number.isFinite(saved) && saved >= 0.5 && saved <= 3 ? saved : 1;
+      return localStorage.getItem('bills-cave-cloak-pin') ?? '';
     } catch {
-      return 1;
+      return '';
     }
   });
-  const trackRecordsRef = useRef<Record<string, StoredTrackRecord>>({});
-  trackRecordsRef.current = trackRecords;
-  const audioEntriesRef = useRef<DeviceFileEntry[]>([]);
-  const pendingSeekRef = useRef<number | null>(null);
-  const lastProgressSavedAtRef = useRef<number>(0);
-  const preservedOriginalDatesRef = useRef<Record<string, number>>({});
-  const pendingNativeScanRef = useRef(false);
-  const pendingOverlayRequestRef = useRef(false);
-  const [nativeStorageConnected, setNativeStorageConnected] = useState(false);
-  const [metaRescanTick, setMetaRescanTick] = useState(0);
+  const [cloakUnlocked, setCloakUnlocked] = useState(false);
 
-  // Artwork Editor state
-  const [artworkEntry, setArtworkEntry] = useState<DeviceFileEntry | null>(null);
-  const [assignImageEntry, setAssignImageEntry] = useState<DeviceFileEntry | null>(null);
-
-  // Wallpapers state
-  const [wallpapers, setWallpapers] = useState<WallpaperItem[]>([]);
-  const [wallpaperConfig, setWallpaperConfig] = useState<WallpaperConfig>(DEFAULT_WALLPAPER_CONFIG);
-  const [wallpaperPalette, setWallpaperPalette] = useState<WallpaperPalette | null>(null);
-
-  // PDF & Universe Theme state
-  const [pdfStates, setPdfStates] = useState<Record<string, PdfDocState>>({});
-  const pdfStatesRef = useRef<Record<string, PdfDocState>>({});
-  pdfStatesRef.current = pdfStates;
-  const [activePdfTheme, setActivePdfTheme] = useState<PdfThemeId>(DEFAULT_PDF_THEME);
-  const [universeImages, setUniverseImages] = useState<Record<string, string>>({});
-  const [generatingThemeId, setGeneratingThemeId] = useState<string | null>(null);
-  const [aiError, setAiError] = useState<string | null>(null);
-  const [openPdfEntry, setOpenPdfEntry] = useState<DeviceFileEntry | null>(null);
-  const [savedLinks, setSavedLinks] = useState<SavedLinkItem[]>([]);
-  const [customVoiceReaders, setCustomVoiceReaders] = useState<AiVoiceReaderProfile[]>([]);
-  const [activeVoiceReaderId, setActiveVoiceReaderId] = useState<string>('builtin:kore-audiobook');
-  const [ttsServerUrl, setTtsServerUrl] = useState<string>('');
-  const [pdfSoundEnabled, setPdfSoundEnabled] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem('kurodeck_pdf_sound') !== '0';
-    } catch {
-      return true;
-    }
-  });
-
-  const allVoiceReaders = useMemo(
-    () => [...customVoiceReaders, ...DEFAULT_AI_VOICE_READERS],
-    [customVoiceReaders]
-  );
-
-  // Sleep Timer state (runs across workspaces so audio pauses even if browsing PDFs/Files)
-  const [sleepTimerEndsAt, setSleepTimerEndsAt] = useState<number | null>(null);
-  const [sleepTimerRemainingSec, setSleepTimerRemainingSec] = useState<number | null>(null);
-
-  // Gesture Lock & Sensitive Folders Security state
-  const [gestureLockSettings, setGestureLockSettings] = useState<GestureLockSettings>(
-    DEFAULT_GESTURE_LOCK_SETTINGS
-  );
-  const [gestureSecurityOpen, setGestureSecurityOpen] = useState(false);
-  const [securityUnlockedUntil, setSecurityUnlockedUntil] = useState<number | null>(null);
-  const [securityNowMs, setSecurityNowMs] = useState<number>(() => Date.now());
-  const [gesturePrompt, setGesturePrompt] = useState<{
-    open: boolean;
-    mode: GestureLockModalMode;
-    title?: string;
-    subtitle?: string;
-    onVerified?: () => void;
-    onPatternDone?: (pattern: number[]) => void;
-  }>({ open: false, mode: 'unlock' });
-
-  const isGestureLockActive = Boolean(
-    gestureLockSettings.enabled && gestureLockSettings.patternHash
-  );
-  const isSecurityUnlocked =
-    !isGestureLockActive ||
-    (securityUnlockedUntil !== null && securityUnlockedUntil > securityNowMs);
-
-  // THE RECONING OF ALL THINGS — real-time storage reconciliation telemetry & live refs
-  const [reconciledDeletionsCount, setReconciledDeletionsCount] = useState(0);
-  const [nativeObserverActive, setNativeObserverActive] = useState(false);
-  const entriesRef = useRef<DeviceFileEntry[]>([]);
-  entriesRef.current = entries;
-  const currentTrackIdRef = useRef<string | null>(null);
-  currentTrackIdRef.current = currentTrackId;
-  const openPdfEntryRef = useRef<DeviceFileEntry | null>(null);
-  openPdfEntryRef.current = openPdfEntry;
-  const artworkEntryRef = useRef<DeviceFileEntry | null>(null);
-  artworkEntryRef.current = artworkEntry;
-  const assignImageEntryRef = useRef<DeviceFileEntry | null>(null);
-  assignImageEntryRef.current = assignImageEntry;
-  const lastScannedHandleRef = useRef<FileSystemDirectoryHandle | null>(null);
-  const syncInFlightRef = useRef(false);
-
-  // Toast feedback (non-blocking)
-  const [toast, setToast] = useState<string | null>(null);
-  const showToast = useCallback((msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast((curr) => (curr === msg ? null : curr)), 2800);
-  }, []);
-
-  useEffect(() => {
-    if (!sleepTimerEndsAt) {
-      setSleepTimerRemainingSec(null);
-      return;
-    }
-    const tick = () => {
-      const diffSec = Math.ceil((sleepTimerEndsAt - Date.now()) / 1000);
-      if (diffSec <= 0) {
-        setSleepTimerEndsAt(null);
-        setSleepTimerRemainingSec(null);
-        if (audioRef.current && !audioRef.current.paused) {
-          audioRef.current.pause();
-        }
-        setIsPlaying(false);
-        showToast('Sleep timer ended — playback paused');
-        return;
-      }
-      setSleepTimerRemainingSec(diffSec);
-    };
-    tick();
-    const interval = setInterval(tick, 1000);
-    return () => clearInterval(interval);
-  }, [sleepTimerEndsAt, showToast]);
-
-  const handleStartSleepTimer = useCallback(
-    (minutes: number) => {
-      const safeMins = Math.max(1, Math.min(480, Math.round(minutes)));
-      setSleepTimerEndsAt(Date.now() + safeMins * 60 * 1000);
-      setSleepTimerRemainingSec(safeMins * 60);
-      showToast(`Sleep timer set for ${safeMins} min`);
-    },
-    [showToast]
-  );
-
-  const handleExtendSleepTimer = useCallback(
-    (extraMinutes: number) => {
-      setSleepTimerEndsAt((prev) => {
-        const base = prev && prev > Date.now() ? prev : Date.now();
-        return base + extraMinutes * 60 * 1000;
-      });
-      showToast(`Added +${extraMinutes} min to sleep timer`);
-    },
-    [showToast]
-  );
-
-  const handleCancelSleepTimer = useCallback(() => {
-    setSleepTimerEndsAt(null);
-    setSleepTimerRemainingSec(null);
-    showToast('Sleep timer cancelled');
-  }, [showToast]);
-
-  // Auto-lock countdown & tab-hide re-lock for Gesture Security
-  useEffect(() => {
-    if (!isGestureLockActive || securityUnlockedUntil === null) return;
-    const interval = setInterval(() => {
-      const now = Date.now();
-      setSecurityNowMs(now);
-      if (now >= securityUnlockedUntil) {
-        setSecurityUnlockedUntil(null);
-      }
-    }, 5000);
-    return () => clearInterval(interval);
-  }, [isGestureLockActive, securityUnlockedUntil]);
-
-  useEffect(() => {
-    if (!isGestureLockActive) return;
-    const onVisChange = () => {
-      if (document.visibilityState === 'hidden' && gestureLockSettings.autoLockMinutes === 0) {
-        setSecurityUnlockedUntil(null);
-      }
-    };
-    document.addEventListener('visibilitychange', onVisChange);
-    return () => document.removeEventListener('visibilitychange', onVisChange);
-  }, [isGestureLockActive, gestureLockSettings.autoLockMinutes]);
-
-  const markSecurityUnlocked = useCallback(
-    (minsOverride?: number) => {
-      const mins =
-        minsOverride !== undefined ? minsOverride : gestureLockSettings.autoLockMinutes;
-      const durationMs = mins > 0 ? mins * 60 * 1000 : 2 * 60 * 1000;
-      const now = Date.now();
-      setSecurityNowMs(now);
-      setSecurityUnlockedUntil(now + durationMs);
-    },
-    [gestureLockSettings.autoLockMinutes]
-  );
-
-  const lockSecurityNow = useCallback(() => {
-    const activePdf = openPdfEntryRef.current;
-    if (activePdf) {
-      const now = Date.now();
-      setPdfStates((prev) => {
-        const curr = prev[activePdf.id];
-        if (!curr) return prev;
-        const merged = { ...curr, lastLeftAt: now };
-        void savePdfState(merged);
-        return { ...prev, [activePdf.id]: merged };
-      });
-    }
-    setSecurityUnlockedUntil(null);
-    setOpenPdfEntry(null);
-    showToast('Gesture vault locked');
-  }, [showToast]);
-
-  const updateGestureSettings = useCallback((next: GestureLockSettings) => {
-    setGestureLockSettings(next);
-    void saveGestureLockSettings(next);
-  }, []);
-
-  const requestSecurityUnlock = useCallback(
-    (
-      title: string,
-      subtitle: string,
-      onVerified: () => void,
-      mode: GestureLockModalMode = 'unlock'
-    ) => {
-      setGesturePrompt({
-        open: true,
-        mode,
-        title,
-        subtitle,
-        onVerified,
-      });
-    },
-    []
-  );
-
-  const openPatternSetupModal = useCallback(
-    (mode: 'setup' | 'change', afterSaved?: () => void) => {
-      setGesturePrompt({
-        open: true,
-        mode,
-        title: mode === 'setup' ? 'Create Finger Gesture' : 'Change Finger Gesture',
-        subtitle: 'Draw a pattern connecting at least 4 dots',
-        onPatternDone: async (pattern) => {
-          const { hash, salt } = await hashGesturePattern(pattern);
-          setGestureLockSettings((prev) => {
-            const next: GestureLockSettings = {
-              ...prev,
-              enabled: true,
-              patternHash: hash,
-              patternSalt: salt,
-              patternLength: pattern.length,
-            };
-            void saveGestureLockSettings(next);
-            return next;
-          });
-          markSecurityUnlocked(Math.max(1, gestureLockSettings.autoLockMinutes));
-          setGesturePrompt({ open: false, mode: 'unlock' });
-          showToast('Finger gesture lock saved');
-          afterSaved?.();
-        },
-      });
-    },
-    [gestureLockSettings.autoLockMinutes, markSecurityUnlocked, showToast]
-  );
-
-  const handleOpenGestureSecurity = useCallback(() => {
-    if (isGestureLockActive && !isSecurityUnlocked) {
-      requestSecurityUnlock(
-        'Gesture Security Settings',
-        'Draw your finger gesture to access security settings',
-        () => setGestureSecurityOpen(true),
-        'verify'
-      );
-      return;
-    }
-    setGestureSecurityOpen(true);
-  }, [isGestureLockActive, isSecurityUnlocked, requestSecurityUnlock]);
-
-  const handleToggleEnableGestureLock = useCallback(() => {
-    if (gestureLockSettings.enabled) {
-      if (gestureLockSettings.patternHash) {
-        setGestureSecurityOpen(false);
-        requestSecurityUnlock(
-          'Disable Gesture Lock',
-          'Draw your current finger gesture to turn off lock',
-          () => {
-            updateGestureSettings({ ...gestureLockSettings, enabled: false });
-            setSecurityUnlockedUntil(null);
-            setGestureSecurityOpen(true);
-            showToast('Gesture lock disabled');
-          },
-          'verify'
-        );
-      } else {
-        updateGestureSettings({ ...gestureLockSettings, enabled: false });
-      }
-      return;
-    }
-
-    if (!gestureLockSettings.patternHash) {
-      setGestureSecurityOpen(false);
-      openPatternSetupModal('setup', () => setGestureSecurityOpen(true));
-      return;
-    }
-
-    updateGestureSettings({ ...gestureLockSettings, enabled: true });
-    markSecurityUnlocked();
-    showToast('Gesture lock enabled');
-  }, [
-    gestureLockSettings,
-    markSecurityUnlocked,
-    openPatternSetupModal,
-    requestSecurityUnlock,
-    showToast,
-    updateGestureSettings,
-  ]);
-
-  const handleRequestChangePattern = useCallback(() => {
-    if (gestureLockSettings.enabled && gestureLockSettings.patternHash && !isSecurityUnlocked) {
-      setGestureSecurityOpen(false);
-      requestSecurityUnlock(
-        'Verify Current Gesture',
-        'Draw your current finger gesture first',
-        () => openPatternSetupModal('change', () => setGestureSecurityOpen(true)),
-        'verify'
-      );
-      return;
-    }
-    setGestureSecurityOpen(false);
-    openPatternSetupModal('change', () => setGestureSecurityOpen(true));
-  }, [
-    gestureLockSettings.enabled,
-    gestureLockSettings.patternHash,
-    isSecurityUnlocked,
-    openPatternSetupModal,
-    requestSecurityUnlock,
-  ]);
-
-  const handleToggleFolderLock = useCallback(
-    (rawFolderPath: string) => {
-      const clean = normalizeFolderPath(rawFolderPath);
-      if (!clean) return;
-      const exists = gestureLockSettings.lockedFolderPaths.some(
-        (p) => normalizeFolderPath(p).toLowerCase() === clean.toLowerCase()
-      );
-
-      if (exists && isGestureLockActive && !isSecurityUnlocked) {
-        requestSecurityUnlock(
-          'Unlock Folder Protection',
-          `Draw your finger gesture to unprotect "${clean}"`,
-          () => {
-            const nextPaths = gestureLockSettings.lockedFolderPaths.filter(
-              (p) => normalizeFolderPath(p).toLowerCase() !== clean.toLowerCase()
-            );
-            updateGestureSettings({
-              ...gestureLockSettings,
-              lockedFolderPaths: nextPaths,
-            });
-            showToast(`Removed lock from "${clean}"`);
-          },
-          'verify'
-        );
-        return;
-      }
-
-      if (exists) {
-        const nextPaths = gestureLockSettings.lockedFolderPaths.filter(
-          (p) => normalizeFolderPath(p).toLowerCase() !== clean.toLowerCase()
-        );
-        updateGestureSettings({ ...gestureLockSettings, lockedFolderPaths: nextPaths });
-        showToast(`Unprotected "${clean}"`);
-      } else {
-        const nextPaths = [...gestureLockSettings.lockedFolderPaths, clean];
-        updateGestureSettings({
-          ...gestureLockSettings,
-          lockSensitiveFolders: true,
-          lockedFolderPaths: nextPaths,
-        });
-        if (!gestureLockSettings.patternHash) {
-          openPatternSetupModal('setup');
-        } else {
-          showToast(`Marked "${clean}" as sensitive`);
-        }
-      }
-    },
-    [
-      gestureLockSettings,
-      isGestureLockActive,
-      isSecurityUnlocked,
-      openPatternSetupModal,
-      requestSecurityUnlock,
-      showToast,
-      updateGestureSettings,
-    ]
-  );
-
-  const openPdfImmediate = useCallback((entry: DeviceFileEntry) => {
-    setPdfStates((prev) => {
-      const curr = prev[entry.id] || {
-        id: entry.id,
-        starred: false,
-        lastOpenedAt: Date.now(),
-        addedAt: entry.lastModified || Date.now(),
-        currentPage: 1,
-        totalPages: 0,
-        zoom: 1,
-      };
-      const next = {
-        ...curr,
-        addedAt: curr.addedAt || entry.lastModified || Date.now(),
-        lastOpenedAt: Date.now(),
-      };
-      void savePdfState(next);
-      return { ...prev, [entry.id]: next };
-    });
-    setOpenPdfEntry(entry);
-  }, []);
-
-  const handleRequestOpenPdf = useCallback(
-    (entry: DeviceFileEntry) => {
-      const needsLock =
-        isGestureLockActive &&
-        !isSecurityUnlocked &&
-        (gestureLockSettings.lockPdfReader ||
-          (gestureLockSettings.lockSensitiveFolders &&
-            isEntryInLockedFolder(entry, gestureLockSettings.lockedFolderPaths)));
-
-      if (needsLock) {
-        requestSecurityUnlock(
-          'PDF Reader Protected',
-          `Draw your finger gesture to open "${entry.name.replace(/\.pdf$/i, '')}"`,
-          () => openPdfImmediate(entry)
-        );
-        return;
-      }
-      openPdfImmediate(entry);
-    },
-    [
-      gestureLockSettings.lockPdfReader,
-      gestureLockSettings.lockSensitiveFolders,
-      gestureLockSettings.lockedFolderPaths,
-      isGestureLockActive,
-      isSecurityUnlocked,
-      openPdfImmediate,
-      requestSecurityUnlock,
-    ]
-  );
-
-  const handleExportStandaloneHtml = useCallback(async () => {
-    const urlsToTry = ['/api/download-html', '/symphony-no-9.html'];
-    for (const endpoint of urlsToTry) {
-      try {
-        const res = await fetch(endpoint);
-        if (res.ok) {
-          const htmlText = await res.text();
-          if (htmlText.includes('<div id="root">')) {
-            const blob = new Blob([htmlText], { type: 'text/html;charset=utf-8' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = 'symphony-no-9.html';
-            a.style.display = 'none';
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-            setTimeout(() => URL.revokeObjectURL(url), 10000);
-            showToast('Downloading symphony-no-9.html');
-            return;
-          }
-        }
-      } catch {
-        // try next endpoint
-      }
-    }
-    showToast('Run "npm run build:html" to refresh standalone HTML bundle');
-  }, [showToast]);
-
-  // Derive categorized lists
-  const audioEntries = useMemo(
-    () => entries.filter((e) => e.category === 'audio'),
-    [entries]
-  );
-  audioEntriesRef.current = audioEntries;
-  const pdfEntries = useMemo(
-    () => entries.filter((e) => e.category === 'pdf'),
-    [entries]
-  );
-  const imageEntries = useMemo(
-    () => entries.filter((e) => e.category === 'image'),
-    [entries]
-  );
-  const videoEntries = useMemo(
-    () => entries.filter((e) => e.category === 'video'),
-    [entries]
-  );
-  const subtitleEntries = useMemo(
+  const [eqSettings, setEqSettings] = useState<EqSettings>(
     () =>
-      entries.filter((e) =>
-        ['srt', 'vtt', 'ass', 'ssa'].includes(e.extension.toLowerCase())
-      ),
-    [entries]
+      initialSavedState?.eqSettings ?? {
+        bands: [0, 0, 0, 0, 0],
+        preset: 'Flat',
+        caveReverb: false,
+      }
   );
 
-  // Build TrackMetadata map combining records + object URLs
-  const trackMetaMap = useMemo(() => {
-    const map: Record<string, TrackMetadata> = {};
-    for (const entry of audioEntries) {
-      const rec = trackRecords[entry.id];
-      const baseTitle = entry.name.replace(/\.[^.]+$/, '');
-      const meta = trackMetadataFromRecord(entry.id, baseTitle, rec, entry.lastModified);
-      if (coverUrls[entry.id]) meta.coverUrl = coverUrls[entry.id];
-      map[entry.id] = meta;
+  const [wallpapers, setWallpapers] = useState<WallpaperPreset[]>(INITIAL_WALLPAPERS);
+  const [appearance, setAppearance] = useState<WallpaperAppearance>(
+    () =>
+      initialSavedState?.appearance ?? {
+        selectedId: INITIAL_WALLPAPERS[0].id,
+        dimmer: 16,
+        blur: 0,
+        panelOpacity: 44,
+      }
+  );
+
+  const [sleepRemaining, setSleepRemaining] = useState<number | null>(null);
+  const [storageHydrated, setStorageHydrated] = useState(false);
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const cloakFileInputRef = useRef<HTMLInputElement | null>(null);
+  const bgFileInputRef = useRef<HTMLInputElement | null>(null);
+  const playlistFileInputRef = useRef<HTMLInputElement | null>(null);
+  const targetPlaylistIdRef = useRef<string | null>(null);
+  const positionsRef = useRef<Record<string, number>>(initialPositions);
+  const lastPersistTickRef = useRef<number>(0);
+
+  // Public visible tracks exclude cloaked songs unless explicitly restored
+  const visibleTracks = useMemo(() => tracks.filter((t) => !t.isCloaked), [tracks]);
+  const cloakedTracks = useMemo(() => tracks.filter((t) => Boolean(t.isCloaked)), [tracks]);
+
+  const stateRef = useRef({
+    tracks,
+    visibleTracks,
+    queues,
+    activeQueueId,
+    currentTrackId,
+    currentTime,
+    isPlaying,
+    shuffle,
+    repeatMode,
+  });
+  stateRef.current = {
+    tracks,
+    visibleTracks,
+    queues,
+    activeQueueId,
+    currentTrackId,
+    currentTime,
+    isPlaying,
+    shuffle,
+    repeatMode,
+  };
+
+  const currentTrack = useMemo(
+    () => tracks.find((t) => t.id === currentTrackId) ?? null,
+    [tracks, currentTrackId]
+  );
+
+  const inspectingTrack = useMemo(
+    () => tracks.find((t) => t.id === inspectingTrackId) ?? null,
+    [tracks, inspectingTrackId]
+  );
+
+  const bgTrack = useMemo(
+    () => tracks.find((t) => t.id === bgTrackId) ?? null,
+    [tracks, bgTrackId]
+  );
+
+  const prevTrackIdRef = useRef<string | null>(currentTrackId);
+  useEffect(() => {
+    if (
+      inspectingTrackId &&
+      prevTrackIdRef.current &&
+      inspectingTrackId === prevTrackIdRef.current &&
+      currentTrackId &&
+      currentTrackId !== prevTrackIdRef.current
+    ) {
+      setInspectingTrackId(currentTrackId);
     }
-    return map;
-  }, [audioEntries, trackRecords, coverUrls]);
+    prevTrackIdRef.current = currentTrackId;
+  }, [currentTrackId, inspectingTrackId]);
 
   const activeWallpaper = useMemo(
-    () => wallpapers.find((w) => w.id === wallpaperConfig.activeWallpaperId) || null,
-    [wallpapers, wallpaperConfig.activeWallpaperId]
+    () => wallpapers.find((w) => w.id === appearance.selectedId) ?? wallpapers[0],
+    [wallpapers, appearance.selectedId]
   );
 
-  // Extract adaptive color palette whenever background wallpaper changes
-  useEffect(() => {
-    let cancelled = false;
-    if (!activeWallpaper || wallpaperConfig.scope === 'off') {
-      setWallpaperPalette(null);
-      return;
-    }
-    void extractWallpaperPalette(activeWallpaper).then((pal) => {
-      if (!cancelled) setWallpaperPalette(pal);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [activeWallpaper, wallpaperConfig.scope]);
-
-  // Manage cover Blob -> Object URL lifecycle
-  const coverUrlsRef = useRef<Record<string, string>>({});
-  useEffect(() => {
-    const next: Record<string, string> = {};
-    for (const [id, rec] of Object.entries(trackRecords)) {
-      if (rec.coverBlob) {
-        if (coverUrlsRef.current[id]) {
-          next[id] = coverUrlsRef.current[id];
-        } else {
-          next[id] = URL.createObjectURL(rec.coverBlob);
-        }
-      }
-    }
-    // Revoke removed URLs
-    for (const [id, url] of Object.entries(coverUrlsRef.current)) {
-      if (!next[id]) URL.revokeObjectURL(url);
-    }
-    coverUrlsRef.current = next;
-    setCoverUrls(next);
-  }, [trackRecords]);
-
-  // Persist active workspace, queue & track selection so reloads keep user session intact
-  useEffect(() => {
-    try {
-      localStorage.setItem('symphony_active_workspace_v1', workspace);
-    } catch {
-      // ignore
-    }
-  }, [workspace]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem('symphony_queue_ids_v1', JSON.stringify(queueIds.slice(0, 500)));
-    } catch {
-      // ignore
-    }
-  }, [queueIds]);
-
-  useEffect(() => {
-    try {
-      if (currentTrackId) {
-        localStorage.setItem('symphony_last_track_id_v1', currentTrackId);
-      } else {
-        localStorage.removeItem('symphony_last_track_id_v1');
-      }
-    } catch {
-      // ignore
-    }
-  }, [currentTrackId]);
-
-  // Restore last loaded track (paused) as soon as entries finish hydrating from IndexedDB / native storage
-  useEffect(() => {
-    if (currentTrackId || !restoredTrackIdRef.current || audioEntries.length === 0) return;
-    const targetId = restoredTrackIdRef.current;
-    const match = audioEntries.find((e) => e.id === targetId);
-    if (!match) return;
-    restoredTrackIdRef.current = null;
-
-    const applyRestoredSrc = (srcUrl: string) => {
-      if (currentTrackIdRef.current) return;
-      if (!audioRef.current) audioRef.current = new Audio();
-      const audio = audioRef.current;
-      const rec = trackRecordsRef.current[match.id];
-      const knownDur = rec?.duration || 0;
-      const savedPos =
-        isAudiobookDuration(knownDur) && !rec?.completed && (rec?.resumePositionSec || 0) > 2
-          ? rec!.resumePositionSec!
-          : 0;
-      pendingSeekRef.current = savedPos > 0 ? savedPos : null;
-      audio.src = srcUrl;
-      audio.volume = volume;
-      audio.playbackRate = isAudiobookDuration(knownDur) ? audiobookSpeed : 1;
-      setCurrentTrackId(match.id);
-      setIsPlaying(false);
-      if (knownDur > 0) setDuration(knownDur);
-      if (savedPos > 0) setCurrentTime(savedPos);
-    };
-
-    if (match.nativeUrl) {
-      applyRestoredSrc(match.nativeUrl);
-      return;
-    }
-    if (match.file) {
-      const url = URL.createObjectURL(match.file);
-      if (currentObjectUrlRef.current) URL.revokeObjectURL(currentObjectUrlRef.current);
-      currentObjectUrlRef.current = url;
-      applyRestoredSrc(url);
-      return;
-    }
-    void resolveEntryFile(match).then((file) => {
-      if (!file || currentTrackIdRef.current) return;
-      if (currentObjectUrlRef.current) URL.revokeObjectURL(currentObjectUrlRef.current);
-      const url = URL.createObjectURL(file);
-      currentObjectUrlRef.current = url;
-      applyRestoredSrc(url);
-    });
-  }, [audioEntries, currentTrackId, volume, audiobookSpeed]);
-
-  // Initial Hydrate from IndexedDB — instant render from saved content & snapshot, then quiet delta scan
-  useEffect(() => {
-    let cancelled = false;
-    void requestPersistentStorage();
-
-    const safeLoad = <T,>(fn: () => Promise<T>, fallback: T): Promise<T> =>
-      fn().catch(() => fallback);
-
-    const mergeAndSortEntries = (
-      primary: DeviceFileEntry[],
-      fallbackEntries: DeviceFileEntry[]
-    ): DeviceFileEntry[] => {
-      const combinedMap = new Map<string, DeviceFileEntry>();
-      for (const e of primary) {
-        if (e.category !== 'video') combinedMap.set(e.id, e);
-      }
-      for (const e of fallbackEntries) {
-        if (!combinedMap.has(e.id)) combinedMap.set(e.id, e);
-      }
-      return Array.from(combinedMap.values()).sort((a, b) => {
-        const fCmp = compareFolderPaths(a.folderPath, b.folderPath);
-        if (fCmp !== 0) return fCmp;
-        return compareNatural(a.name, b.name);
-      });
-    };
-
-    void (async () => {
-      const [
-        perms,
-        records,
-        pls,
-        wps,
-        wpCfg,
-        pdfs,
-        pdfTheme,
-        uniImgs,
-        links,
-        customReaders,
-        activeReaderId,
-        savedHandle,
-        fallbackFiles,
-        cachedSnapshot,
-        gestureCfg,
-        savedTtsUrl,
-      ] = await Promise.all([
-        safeLoad(loadPermissions, DEFAULT_PERMISSIONS),
-        safeLoad(loadAllTrackRecords, {}),
-        safeLoad(loadPlaylists, []),
-        safeLoad(loadWallpapers, []),
-        safeLoad(loadWallpaperConfig, DEFAULT_WALLPAPER_CONFIG),
-        safeLoad(loadPdfStates, {}),
-        safeLoad(loadActivePdfTheme, DEFAULT_PDF_THEME),
-        safeLoad(loadUniverseImages, {}),
-        safeLoad(loadSavedLinks, []),
-        safeLoad(loadCustomVoiceReaders, []),
-        safeLoad(loadActiveVoiceReaderId, 'builtin:kore-audiobook'),
-        safeLoad(loadRootDirectoryHandle, null),
-        safeLoad(loadFallbackFiles, []),
-        safeLoad(loadCachedLibrarySnapshot, null),
-        safeLoad(loadGestureLockSettings, DEFAULT_GESTURE_LOCK_SETTINGS),
-        safeLoad(loadTtsServerUrl, ''),
-      ]);
-
-      if (cancelled) return;
-      setPermissions(perms);
-      setTrackRecords(records);
-      setPlaylists(pls);
-      setWallpapers(wps);
-      setWallpaperConfig(wpCfg);
-      setPdfStates(pdfs);
-      setActivePdfTheme(pdfTheme);
-      setUniverseImages(uniImgs);
-      setSavedLinks(links);
-      setCustomVoiceReaders(customReaders);
-      setActiveVoiceReaderId(activeReaderId);
-      setGestureLockSettings(gestureCfg);
-      setTtsServerUrl(savedTtsUrl);
-
-      const fallbackConverted =
-        fallbackFiles.length > 0 ? fallbackRecordsToEntries(fallbackFiles) : null;
-      const fallbackEntryList = fallbackConverted?.entries || [];
-      const fallbackFolderList = fallbackConverted?.folders || [];
-
-      // 1. Instant hydration from cached snapshot + saved uploads (<30ms — never re-uploads on launch)
-      const cachedEntries = (cachedSnapshot?.entries || []).filter((e) => e.category !== 'video');
-      const cachedFolders = cachedSnapshot?.folders || [];
-      if (cachedEntries.length > 0 || fallbackEntryList.length > 0) {
-        const instantEntries = mergeAndSortEntries(cachedEntries, fallbackEntryList);
-        const instantFolders = Array.from(
-          new Set([...cachedFolders, ...fallbackFolderList])
-        ).sort(compareFolderPaths);
-        setEntries(instantEntries);
-        setFolders(instantFolders);
-        if (cachedSnapshot?.source === 'native' && cachedEntries.length > 0) {
-          setNativeStorageConnected(true);
-        }
-      }
-
-      // 2. Quiet background delta sync on Android Internal Storage (songs only — never auto-uploads videos)
-      let hydratedFromFs = false;
-      if (isNativeAndroidStorageAvailable()) {
-        const permStatus = await checkNativeStoragePermissions();
-        if (cancelled) return;
-
-        const effectiveOverlay = Boolean(perms.displayOverOtherApps && permStatus.overlayGranted);
-        if (
-          permStatus.allFilesGranted !== perms.allFilesAccess ||
-          permStatus.granted !== perms.musicAndAudio ||
-          effectiveOverlay !== perms.displayOverOtherApps
-        ) {
-          const syncedPerms: PermissionState = {
-            ...perms,
-            musicAndAudio: permStatus.granted || perms.musicAndAudio,
-            allFilesAccess: permStatus.allFilesGranted || perms.allFilesAccess,
-            displayOverOtherApps: effectiveOverlay,
-          };
-          setPermissions(syncedPerms);
-          void savePermissions(syncedPerms);
-        }
-        void setNativeFloatingOverlay(effectiveOverlay);
-
-        if (permStatus.granted || permStatus.allFilesGranted) {
-          setNativeStorageConnected(true);
-          const nativeScan = await scanNativeInternalStorage({ includeVideos: false });
-          if (!cancelled && nativeScan) {
-            const combined = mergeAndSortEntries(nativeScan.entries, fallbackEntryList);
-            const combinedFolders = Array.from(
-              new Set([...nativeScan.folders, ...fallbackFolderList])
-            ).sort(compareFolderPaths);
-            setEntries((prev) => {
-              const prevSig = prev.map((e) => `${e.id}:${e.size}:${e.lastModified}`).join('|');
-              const nextSig = combined.map((e) => `${e.id}:${e.size}:${e.lastModified}`).join('|');
-              return prevSig === nextSig ? prev : combined;
-            });
-            setFolders(combinedFolders);
-            hydratedFromFs = true;
-            void saveCachedLibrarySnapshot(
-              nativeScan.entries,
-              nativeScan.folders,
-              'native',
-              nativeScan.rootName
-            );
-          }
-        }
-      }
-
-      if (!hydratedFromFs && savedHandle) {
-        setRootHandle(savedHandle);
-        try {
-          const perm = await queryDirectoryPermissionState(savedHandle, 'readwrite');
-          const readPerm =
-            perm === 'granted'
-              ? 'granted'
-              : await queryDirectoryPermissionState(savedHandle, 'read');
-          if (readPerm === 'granted') {
-            const scanned = await scanDirectoryHandle(savedHandle);
-            if (!cancelled) {
-              const nonVideoScanned = scanned.entries.filter((e) => e.category !== 'video');
-              const combined = mergeAndSortEntries(nonVideoScanned, fallbackEntryList);
-              const combinedFolders = Array.from(
-                new Set([...scanned.folders, ...fallbackFolderList])
-              ).sort(compareFolderPaths);
-              setEntries((prev) => {
-                const prevSig = prev.map((e) => `${e.id}:${e.size}:${e.lastModified}`).join('|');
-                const nextSig = combined.map((e) => `${e.id}:${e.size}:${e.lastModified}`).join('|');
-                return prevSig === nextSig ? prev : combined;
-              });
-              setFolders(combinedFolders);
-              setNeedsReconnect(false);
-              void saveCachedLibrarySnapshot(nonVideoScanned, scanned.folders, 'fs', savedHandle.name);
-            }
-          } else {
-            setNeedsReconnect(true);
-          }
-        } catch {
-          setNeedsReconnect(true);
-        }
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  // Background lazy metadata/cover art extraction for ALL audio + thumbnails for PDFs
-  // Uses native Android MediaMetadataRetriever when available so zero multi-MB blobs clog launch
-  const scannedMetaIdsRef = useRef<Set<string>>(new Set());
-  useEffect(() => {
-    let cancelled = false;
-
-    const unparsedAudio = audioEntries.filter((e) => {
-      if (scannedMetaIdsRef.current.has(e.id)) return false;
-      const rec = trackRecordsRef.current[e.id];
-      if (!rec) return true;
-      if ((rec.metaParserVersion ?? 0) < CURRENT_META_PARSER_VERSION) return true;
-      if (!rec.duration || rec.duration <= 0) return true;
-      if (!rec.hasCustomCover && !rec.coverBlob) return true;
-      return false;
-    });
-
-    const unparsedPdfs = pdfEntries.filter(
-      (e) => !scannedMetaIdsRef.current.has(e.id) && !pdfStatesRef.current[e.id]?.thumbnailUrl
-    );
-
-    if (unparsedAudio.length === 0 && unparsedPdfs.length === 0) return;
-
-    const imagesByFolder = new Map<string, DeviceFileEntry[]>();
-    for (const img of imageEntries) {
-      const arr = imagesByFolder.get(img.folderPath) || [];
-      arr.push(img);
-      imagesByFolder.set(img.folderPath, arr);
-    }
-
-    void (async () => {
-      // Yield 350ms after mount/scan so first paint & taps stay instant
-      await new Promise((r) => setTimeout(r, 350));
-      if (cancelled) return;
-
-      const BATCH_SIZE = 3;
-      const useNativeRetriever = isNativeAndroidStorageAvailable();
-
-      for (let i = 0; i < unparsedAudio.length; i += BATCH_SIZE) {
-        if (cancelled) return;
-        const batch = unparsedAudio.slice(i, i + BATCH_SIZE);
-        const batchUpdates: Record<string, StoredTrackRecord> = {};
-
-        await Promise.all(
-          batch.map(async (entry) => {
-            if (cancelled) return;
-            const existing = trackRecordsRef.current[entry.id];
-
-            let parsedTitle: string | undefined;
-            let parsedArtist: string | undefined;
-            let parsedAlbum: string | undefined;
-            let parsedGenre: string | undefined;
-            let parsedYear: number | undefined;
-            let parsedCoverBlob: Blob | undefined;
-            let probedDur = existing?.duration || 0;
-
-            if (entry.nativePath && useNativeRetriever) {
-              const nativeMeta = await getNativeAudioMetadata(entry.nativePath);
-              if (cancelled) return;
-              if (nativeMeta) {
-                parsedTitle = nativeMeta.title;
-                parsedArtist = nativeMeta.artist;
-                parsedAlbum = nativeMeta.album;
-                parsedGenre = nativeMeta.genre;
-                parsedYear = nativeMeta.year;
-                if (nativeMeta.durationSec && nativeMeta.durationSec > 0) {
-                  probedDur = nativeMeta.durationSec;
-                }
-                if (!existing?.hasCustomCover && nativeMeta.artworkDataUrl) {
-                  parsedCoverBlob = await dataUrlToBlob(nativeMeta.artworkDataUrl);
-                }
-              }
-            } else {
-              const file = await resolveEntryFile(entry);
-              if (!file || cancelled) return;
-              const needDur = !existing?.duration || existing.duration <= 0;
-              const [parsed, dur] = await Promise.all([
-                parseAudioFileTags(file),
-                needDur ? probeAudioDuration(file) : Promise.resolve(existing.duration || 0),
-              ]);
-              if (cancelled) return;
-              parsedTitle = parsed.title;
-              parsedArtist = parsed.artist;
-              parsedAlbum = parsed.album;
-              parsedGenre = parsed.genre;
-              parsedYear = parsed.year;
-              parsedCoverBlob = parsed.coverBlob;
-              if (dur > 0) probedDur = dur;
-            }
-
-            if (cancelled) return;
-            const finalDuration = probedDur > 0 ? probedDur : existing?.duration || 0;
-
-            let coverBlob = existing?.hasCustomCover
-              ? existing.coverBlob
-              : parsedCoverBlob || existing?.coverBlob;
-
-            // Secondary fallback: cover.jpg / folder.jpg in same directory if track itself has no embedded art
-            if (!coverBlob && !existing?.hasCustomCover) {
-              const folderCoverEntry = findFolderCoverEntry(
-                imagesByFolder.get(entry.folderPath) || []
-              );
-              if (folderCoverEntry) {
-                const imgFile = await resolveEntryFile(folderCoverEntry);
-                if (imgFile) coverBlob = imgFile;
-              }
-            }
-            if (cancelled) return;
-
-            const preservedUploadDate = preservedOriginalDatesRef.current[entry.name];
-            const originalFileDate =
-              preservedUploadDate && preservedUploadDate > 0
-                ? preservedUploadDate
-                : existing?.originalFileDate && existing.originalFileDate > 0
-                  ? existing.originalFileDate
-                  : entry.lastModified > 0
-                    ? entry.lastModified
-                    : existing?.addedAt || Date.now();
-
-            const restoredAddedAt =
-              preservedUploadDate && preservedUploadDate > 0
-                ? preservedUploadDate
-                : existing?.originalFileDate && existing.originalFileDate > 0
-                  ? existing.originalFileDate
-                  : entry.lastModified > 0 &&
-                      (!existing?.addedAt || existing.addedAt > entry.lastModified + 5000)
-                    ? entry.lastModified
-                    : existing?.addedAt || originalFileDate;
-
-            const updated: StoredTrackRecord = {
-              ...existing,
-              id: entry.id,
-              title: existing?.title || parsedTitle || entry.name.replace(/\.[^.]+$/, ''),
-              artist:
-                existing?.artist && existing.artist !== '<unknown>'
-                  ? existing.artist
-                  : parsedArtist || '<unknown>',
-              album:
-                existing?.album ||
-                parsedAlbum ||
-                entry.folderPath.split('/').pop() ||
-                '',
-              genre: existing?.genre ? existing.genre : parsedGenre || '',
-              year: existing?.year ?? parsedYear,
-              duration: finalDuration,
-              coverBlob,
-              hasCustomCover: existing?.hasCustomCover || false,
-              playCount: existing?.playCount || 0,
-              lastPlayedAt: existing?.lastPlayedAt || 0,
-              addedAt: restoredAddedAt,
-              originalFileDate,
-              metaParserVersion: CURRENT_META_PARSER_VERSION,
-              isFavorite: existing?.isFavorite || false,
-              resumePositionSec: existing?.resumePositionSec || 0,
-              completed: existing?.completed || false,
-              bookmarks: existing?.bookmarks,
-            };
-
-            await saveTrackRecord(updated);
-            if (!cancelled) {
-              scannedMetaIdsRef.current.add(entry.id);
-              batchUpdates[entry.id] = updated;
-            }
-          })
-        );
-
-        if (!cancelled && Object.keys(batchUpdates).length > 0) {
-          trackRecordsRef.current = { ...trackRecordsRef.current, ...batchUpdates };
-          setTrackRecords((prev) => ({ ...prev, ...batchUpdates }));
-        }
-        await new Promise((r) => setTimeout(r, 20));
-      }
-
-      for (const pdfEntry of unparsedPdfs) {
-        if (cancelled) return;
-        const file = await resolveEntryFile(pdfEntry);
-        if (!file || cancelled) continue;
-        const { thumbnailUrl, totalPages } = await generatePdfThumbnail(file);
-        if (cancelled) return;
-        scannedMetaIdsRef.current.add(pdfEntry.id);
-        if (thumbnailUrl || totalPages > 0) {
-          const prev = pdfStatesRef.current[pdfEntry.id];
-          const nextState: PdfDocState = {
-            ...prev,
-            id: pdfEntry.id,
-            starred: prev?.starred || false,
-            lastOpenedAt: prev?.lastOpenedAt || 0,
-            addedAt: prev?.addedAt || pdfEntry.lastModified || Date.now(),
-            currentPage: prev?.currentPage || 1,
-            totalPages: totalPages || prev?.totalPages || 0,
-            zoom: prev?.zoom || 1,
-            thumbnailUrl: thumbnailUrl || prev?.thumbnailUrl,
-          };
-          await savePdfState(nextState);
-          if (!cancelled) {
-            pdfStatesRef.current = { ...pdfStatesRef.current, [pdfEntry.id]: nextState };
-            setPdfStates((p) => ({ ...p, [pdfEntry.id]: nextState }));
-          }
-        }
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [audioEntries, pdfEntries, imageEntries, metaRescanTick]);
-
-  // Purge deleted files simultaneously across player, queues, playlists, PDFs, and IndexedDB
-  const purgeDeletedIds = useCallback((deletedIds: string[]) => {
-    if (deletedIds.length === 0) return;
-    const deletedSet = new Set(deletedIds);
-
-    for (const id of deletedIds) {
-      scannedMetaIdsRef.current.delete(id);
-      void deleteFallbackFile(id);
-      void deleteTrackRecord(id);
-      void deletePdfState(id);
-    }
-
-    setQueueIds((prev) => prev.filter((id) => !deletedSet.has(id)));
-
-    if (currentTrackIdRef.current && deletedSet.has(currentTrackIdRef.current)) {
-      if (audioRef.current) {
-        audioRef.current.pause();
-        audioRef.current.removeAttribute('src');
-        audioRef.current.load();
-      }
-      if (currentObjectUrlRef.current) {
-        URL.revokeObjectURL(currentObjectUrlRef.current);
-        currentObjectUrlRef.current = null;
-      }
-      setCurrentTrackId(null);
-      setIsPlaying(false);
-      setCurrentTime(0);
-      setDuration(0);
-    }
-
-    if (openPdfEntryRef.current && deletedSet.has(openPdfEntryRef.current.id)) {
-      setOpenPdfEntry(null);
-    }
-    if (artworkEntryRef.current && deletedSet.has(artworkEntryRef.current.id)) {
-      setArtworkEntry(null);
-    }
-    if (assignImageEntryRef.current && deletedSet.has(assignImageEntryRef.current.id)) {
-      setAssignImageEntry(null);
-    }
-
-    setTrackRecords((prev) => {
-      let changed = false;
-      const next = { ...prev };
-      for (const id of deletedIds) {
-        if (id in next) {
-          delete next[id];
-          changed = true;
-        }
-      }
-      return changed ? next : prev;
-    });
-
-    setPdfStates((prev) => {
-      let changed = false;
-      const next = { ...prev };
-      for (const id of deletedIds) {
-        if (id in next) {
-          delete next[id];
-          changed = true;
-        }
-      }
-      return changed ? next : prev;
-    });
-
-    setPlaylists((prev) => {
-      let anyChanged = false;
-      const next = prev.map((pl) => {
-        if (pl.isSmart) return pl;
-        const filtered = pl.trackIds.filter((id) => !deletedSet.has(id));
-        if (filtered.length !== pl.trackIds.length) {
-          anyChanged = true;
-          const updated = { ...pl, trackIds: filtered };
-          void savePlaylist(updated);
-          return updated;
-        }
-        return pl;
-      });
-      return anyChanged ? next : prev;
-    });
-  }, []);
-
-  // THE RECONING OF ALL THINGS — Real-Time Directory Sync & Simultaneous Deletion Engine
-  const syncLiveDirectory = useCallback(
-    async (handleOverride?: FileSystemDirectoryHandle) => {
-      const target = handleOverride || rootHandle;
-      if (syncInFlightRef.current) return;
-
-      // Native Android internal storage sync when linked without FileSystemDirectoryHandle
-      if (!target && isNativeAndroidStorageAvailable() && nativeStorageConnected) {
-        syncInFlightRef.current = true;
-        setSyncing(true);
-        try {
-          const nativeScan = await scanNativeInternalStorage({ includeVideos: false });
-          if (nativeScan) {
-            const prevEntries = entriesRef.current;
-            const localEntries = prevEntries.filter((e) => !e.id.startsWith('native:'));
-            const prevNativeIds = new Set(
-              prevEntries.filter((e) => e.id.startsWith('native:')).map((e) => e.id)
-            );
-            const nextNativeIds = new Set(nativeScan.entries.map((e) => e.id));
-            const removedIds = Array.from(prevNativeIds).filter((id) => !nextNativeIds.has(id));
-            const merged =
-              localEntries.length > 0
-                ? [...nativeScan.entries, ...localEntries]
-                : nativeScan.entries;
-            const localFolders = localEntries.map((e) => e.folderPath).filter(Boolean);
-            setEntries(merged);
-            setFolders(
-              Array.from(new Set([...nativeScan.folders, ...localFolders])).sort(compareFolderPaths)
-            );
-            void saveCachedLibrarySnapshot(
-              nativeScan.entries,
-              nativeScan.folders,
-              'native',
-              nativeScan.rootName
-            );
-            if (removedIds.length > 0) {
-              purgeDeletedIds(removedIds);
-              setReconciledDeletionsCount((c) => c + removedIds.length);
-            }
-          }
-        } finally {
-          syncInFlightRef.current = false;
-          setSyncing(false);
-        }
+  const savePositionForTrack = useCallback(
+    (track: Track | null, seconds: number, force = false) => {
+      if (!track) return;
+      const now = Date.now();
+      if (!force && now - lastPersistTickRef.current < 500) {
         return;
       }
+      lastPersistTickRef.current = now;
 
-      if (!target) return;
-      syncInFlightRef.current = true;
-      setSyncing(true);
-      try {
-        const scanned = await scanDirectoryHandle(target);
-        // Never auto-upload videos during folder scans; keep manually uploaded local videos intact
-        const nonVideoScannedEntries = scanned.entries.filter((e) => e.category !== 'video');
-        const isSameRoot = lastScannedHandleRef.current === target;
-        lastScannedHandleRef.current = target;
+      const clamped =
+        seconds <= 0.25
+          ? 0
+          : track.duration > 0 && seconds >= track.duration - 0.5
+            ? 0
+            : Number(seconds.toFixed(2));
 
-        const prevEntries = entriesRef.current;
-        const prevFsEntries = prevEntries.filter((e) => e.id.startsWith('fs:'));
-        const prevFsIds = new Set(prevFsEntries.map((e) => e.id));
-        const localEntries = prevEntries.filter((e) => !e.id.startsWith('fs:'));
-        const nextIds = new Set(nonVideoScannedEntries.map((e) => e.id));
-
-        const removedFsEntries = isSameRoot
-          ? prevFsEntries.filter((e) => !nextIds.has(e.id))
-          : [];
-        const addedFsEntries = isSameRoot
-          ? nonVideoScannedEntries.filter((e) => !prevFsIds.has(e.id))
-          : [];
-
-        const mergedEntries =
-          localEntries.length > 0
-            ? [...nonVideoScannedEntries, ...localEntries]
-            : nonVideoScannedEntries;
-        const localFolders = localEntries.map((e) => e.folderPath).filter(Boolean);
-
-        setEntries((prev) => {
-          const prevSig = prev.map((e) => `${e.id}:${e.size}:${e.lastModified}`).join('|');
-          const nextSig = mergedEntries
-            .map((e) => `${e.id}:${e.size}:${e.lastModified}`)
-            .join('|');
-          return prevSig === nextSig ? prev : mergedEntries;
-        });
-        setFolders(
-          Array.from(new Set([...scanned.folders, ...localFolders])).sort(compareFolderPaths)
-        );
-        setNeedsReconnect(false);
-        void saveCachedLibrarySnapshot(
-          nonVideoScannedEntries,
-          scanned.folders,
-          'fs',
-          target.name
-        );
-
-        if (addedFsEntries.length > 0) {
-          const now = Date.now();
-          const newAudio = addedFsEntries.filter((e) => e.category === 'audio');
-          const newPdfs = addedFsEntries.filter((e) => e.category === 'pdf');
-          if (newAudio.length > 0) {
-            setTrackRecords((prev) => {
-              const next = { ...prev };
-              for (const e of newAudio) {
-                if (!next[e.id]) {
-                  const fileDate =
-                    preservedOriginalDatesRef.current[e.name] ||
-                    (e.lastModified > 0 ? e.lastModified : now);
-                  const rec: StoredTrackRecord = {
-                    id: e.id,
-                    title: e.name.replace(/\.[^.]+$/, ''),
-                    artist: '<unknown>',
-                    album: e.folderPath.split('/').pop() || '',
-                    genre: '',
-                    duration: 0,
-                    playCount: 0,
-                    lastPlayedAt: 0,
-                    addedAt: fileDate,
-                    originalFileDate: fileDate,
-                    isFavorite: false,
-                  };
-                  next[e.id] = rec;
-                  void saveTrackRecord(rec);
-                }
-              }
-              return next;
-            });
-          }
-          if (newPdfs.length > 0) {
-            setPdfStates((prev) => {
-              const next = { ...prev };
-              for (const e of newPdfs) {
-                if (!next[e.id]) {
-                  const st: PdfDocState = {
-                    id: e.id,
-                    starred: false,
-                    lastOpenedAt: 0,
-                    addedAt: e.lastModified > 0 ? e.lastModified : now,
-                    currentPage: 1,
-                    totalPages: 0,
-                    zoom: 1,
-                  };
-                  next[e.id] = st;
-                  void savePdfState(st);
-                }
-              }
-              return next;
-            });
-          }
-        }
-
-        if (removedFsEntries.length > 0) {
-          purgeDeletedIds(removedFsEntries.map((e) => e.id));
-          setReconciledDeletionsCount((c) => c + removedFsEntries.length);
-          showToast(
-            removedFsEntries.length === 1
-              ? `THE RECONING OF ALL THINGS: removed "${removedFsEntries[0].name}"`
-              : `THE RECONING OF ALL THINGS: removed ${removedFsEntries.length} deleted files`
-          );
-        }
-      } catch (err) {
-        const name = (err as DOMException)?.name;
-        if (name === 'NotAllowedError' || name === 'SecurityError') {
-          setNeedsReconnect(true);
-        }
-      } finally {
-        syncInFlightRef.current = false;
-        setSyncing(false);
-      }
-    },
-    [rootHandle, nativeStorageConnected, purgeDeletedIds, showToast]
-  );
-
-  // Automatic real-time FileSystemObserver + 1.5s polling + focus/visibility sync
-  useEffect(() => {
-    if (!rootHandle || needsReconnect || !permissions.realTimeSyncEnabled) {
-      setNativeObserverActive(false);
-      return;
-    }
-
-    const observer = observeDirectoryHandle(rootHandle, () => {
-      void syncLiveDirectory();
-    });
-    setNativeObserverActive(observer.active);
-
-    const interval = setInterval(() => {
-      void syncLiveDirectory();
-    }, 6000);
-
-    const onFocus = () => void syncLiveDirectory();
-    const onVisibility = () => {
-      if (document.visibilityState === 'visible') {
-        void syncLiveDirectory();
-      }
-    };
-
-    window.addEventListener('focus', onFocus);
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => {
-      observer.disconnect();
-      setNativeObserverActive(false);
-      clearInterval(interval);
-      window.removeEventListener('focus', onFocus);
-      document.removeEventListener('visibilitychange', onVisibility);
-    };
-  }, [rootHandle, needsReconnect, permissions.realTimeSyncEnabled, syncLiveDirectory]);
-
-  // One-tap Scan: automatically discover & add all songs on the phone in internal folder order
-  const handleScanPhoneSongs = useCallback(
-    async (onFallbackFolderTrigger?: () => void) => {
-      if (isNativeAndroidStorageAvailable()) {
-        setSyncing(true);
-        try {
-          let permRes = await checkNativeStoragePermissions();
-          if (!permRes.granted && !permRes.allFilesGranted) {
-            pendingNativeScanRef.current = true;
-            permRes = await requestNativeStorageAccess(true);
-          }
-          const nativeScan = await scanNativeInternalStorage({ includeVideos: false });
-          if (nativeScan && (nativeScan.entries.length > 0 || permRes.granted || permRes.allFilesGranted)) {
-            const localEntries = entriesRef.current.filter((e) => !e.id.startsWith('native:'));
-            const combined = [...nativeScan.entries, ...localEntries].sort((a, b) => {
-              const fCmp = compareFolderPaths(a.folderPath, b.folderPath);
-              if (fCmp !== 0) return fCmp;
-              return compareNatural(a.name, b.name);
-            });
-            const combinedFolders = Array.from(
-              new Set([
-                ...nativeScan.folders,
-                ...localEntries.map((e) => e.folderPath).filter(Boolean),
-              ])
-            ).sort(compareFolderPaths);
-            setEntries(combined);
-            setFolders(combinedFolders);
-            setNativeStorageConnected(true);
-            pendingNativeScanRef.current = false;
-            void saveCachedLibrarySnapshot(
-              nativeScan.entries,
-              nativeScan.folders,
-              'native',
-              nativeScan.rootName
-            );
-            setPermissions((prevPerms) => {
-              const nextPerms: PermissionState = {
-                ...prevPerms,
-                musicAndAudio: true,
-                photosAndVideos: true,
-                allFilesAccess: true,
-                realTimeSyncEnabled: true,
-                displayOverOtherApps: Boolean(prevPerms.displayOverOtherApps && permRes.overlayGranted),
-              };
-              void savePermissions(nextPerms);
-              return nextPerms;
-            });
-            const songCount = combined.filter((e) => e.category === 'audio').length;
-            showToast(
-              `Scanned ${songCount} song${songCount === 1 ? '' : 's'} across ${combinedFolders.length} folder${combinedFolders.length === 1 ? '' : 's'}`
-            );
-            return;
-          }
-          showToast('Allow storage access on your phone — scanning automatically when you return');
-        } finally {
-          setSyncing(false);
-        }
-        return;
-      }
-
-      if (rootHandle) {
-        const ok = await verifyDirectoryPermission(rootHandle, true);
-        if (ok) {
-          await syncLiveDirectory(rootHandle);
-          const songCount = entriesRef.current.filter((e) => e.category === 'audio').length;
-          showToast(`Scanned ${songCount} song${songCount === 1 ? '' : 's'} in internal folder order`);
-          return;
-        }
-      }
-
-      if ('showDirectoryPicker' in window) {
-        try {
-          // @ts-expect-error showDirectoryPicker is standard File System Access API
-          const dirHandle: FileSystemDirectoryHandle = await window.showDirectoryPicker({
-            id: 'reckoning-all-things-root',
-            mode: 'readwrite',
-            startIn: 'music',
-          });
-          setRootHandle(dirHandle);
-          await saveRootDirectoryHandle(dirHandle);
-          setPermissions((prevPerms) => {
-            const nextPerms: PermissionState = {
-              ...prevPerms,
-              musicAndAudio: true,
-              photosAndVideos: true,
-              allFilesAccess: true,
-              realTimeSyncEnabled: true,
-            };
-            void savePermissions(nextPerms);
-            return nextPerms;
-          });
-          await syncLiveDirectory(dirHandle);
-          const songCount = entriesRef.current.filter((e) => e.category === 'audio').length;
-          showToast(
-            `Scanned "${dirHandle.name}": ${songCount} song${songCount === 1 ? '' : 's'} in folder order`
-          );
-          return;
-        } catch (err) {
-          const errName = (err as Error)?.name;
-          if (errName === 'AbortError') return;
-        }
-      }
-
-      if (onFallbackFolderTrigger) {
-        onFallbackFolderTrigger();
+      const looseKey = getLooseFingerprintFromFingerprint(track.fingerprint);
+      const next = { ...positionsRef.current };
+      if (clamped === 0) {
+        delete next[track.id];
+        if (track.fingerprint) delete next[track.fingerprint];
+        if (looseKey) delete next[looseKey];
       } else {
-        setPermissionsOpen(true);
-      }
-    },
-    [rootHandle, syncLiveDirectory, showToast]
-  );
-
-  // Auto-complete native internal storage & overlay permissions as soon as user returns from Android settings
-  useEffect(() => {
-    if (!isNativeAndroidStorageAvailable()) return;
-    const onResume = () => {
-      if (document.visibilityState === 'hidden') return;
-      void (async () => {
-        const perm = await checkNativeStoragePermissions();
-        const justGrantedOverlay = pendingOverlayRequestRef.current && perm.overlayGranted;
-        if (justGrantedOverlay) {
-          pendingOverlayRequestRef.current = false;
-        }
-        setPermissions((prevPerms) => {
-          const nextOverlay = justGrantedOverlay
-            ? true
-            : Boolean(perm.overlayGranted && prevPerms.displayOverOtherApps);
-          const nextAllFiles = perm.allFilesGranted || prevPerms.allFilesAccess;
-          const nextMusic = perm.granted || prevPerms.musicAndAudio;
-          if (
-            prevPerms.allFilesAccess === nextAllFiles &&
-            prevPerms.musicAndAudio === nextMusic &&
-            prevPerms.displayOverOtherApps === nextOverlay
-          ) {
-            return prevPerms;
-          }
-          const updated: PermissionState = {
-            ...prevPerms,
-            musicAndAudio: nextMusic,
-            allFilesAccess: nextAllFiles,
-            displayOverOtherApps: nextOverlay,
-          };
-          void savePermissions(updated);
-          void setNativeFloatingOverlay(updated.displayOverOtherApps);
-          return updated;
-        });
-
-        if ((pendingNativeScanRef.current || nativeStorageConnected) && (perm.granted || perm.allFilesGranted)) {
-          pendingNativeScanRef.current = false;
-          const nativeScan = await scanNativeInternalStorage({ includeVideos: false });
-          if (nativeScan) {
-            const localEntries = entriesRef.current.filter((e) => !e.id.startsWith('native:'));
-            const combined = [...nativeScan.entries, ...localEntries].sort((a, b) => {
-              const fCmp = compareFolderPaths(a.folderPath, b.folderPath);
-              if (fCmp !== 0) return fCmp;
-              return compareNatural(a.name, b.name);
-            });
-            const combinedFolders = Array.from(
-              new Set([
-                ...nativeScan.folders,
-                ...localEntries.map((e) => e.folderPath).filter(Boolean),
-              ])
-            ).sort(compareFolderPaths);
-            setEntries(combined);
-            setFolders(combinedFolders);
-            setNativeStorageConnected(true);
-            void saveCachedLibrarySnapshot(
-              nativeScan.entries,
-              nativeScan.folders,
-              'native',
-              nativeScan.rootName
-            );
-          }
-        }
-      })();
-    };
-    window.addEventListener('focus', onResume);
-    document.addEventListener('visibilitychange', onResume);
-    return () => {
-      window.removeEventListener('focus', onResume);
-      document.removeEventListener('visibilitychange', onResume);
-    };
-  }, [nativeStorageConnected]);
-
-  // Connect live directory via Native Android Plugin OR File System Access API OR Fallback Folder Picker
-  const handleConnectLiveFolder = async (onFallbackFolderTrigger?: () => void) => {
-    if (isNativeAndroidStorageAvailable()) {
-      pendingNativeScanRef.current = true;
-      const permRes = await requestNativeStorageAccess(true);
-      const nativeScan = await scanNativeInternalStorage({ includeVideos: false });
-      if (nativeScan && (nativeScan.entries.length > 0 || permRes.granted || permRes.allFilesGranted)) {
-        pendingNativeScanRef.current = false;
-        const localEntries = entriesRef.current.filter((e) => !e.id.startsWith('native:'));
-        const combined = [...nativeScan.entries, ...localEntries].sort((a, b) => {
-          const fCmp = compareFolderPaths(a.folderPath, b.folderPath);
-          if (fCmp !== 0) return fCmp;
-          return compareNatural(a.name, b.name);
-        });
-        const combinedFolders = Array.from(
-          new Set([
-            ...nativeScan.folders,
-            ...localEntries.map((e) => e.folderPath).filter(Boolean),
-          ])
-        ).sort(compareFolderPaths);
-        setEntries(combined);
-        setFolders(combinedFolders);
-        setNativeStorageConnected(true);
-        void saveCachedLibrarySnapshot(
-          nativeScan.entries,
-          nativeScan.folders,
-          'native',
-          nativeScan.rootName
-        );
-        const nextPerms: PermissionState = {
-          ...permissions,
-          musicAndAudio: true,
-          photosAndVideos: true,
-          allFilesAccess: true,
-          realTimeSyncEnabled: true,
-        };
-        setPermissions(nextPerms);
-        await savePermissions(nextPerms);
-        setPermissionsOpen(false);
-        showToast(`Connected Internal Storage (${nativeScan.entries.length} songs & files)`);
-        return;
-      }
-      showToast('Allow storage permission in Android Settings, then return to auto-scan.');
-      return;
-    }
-
-    if (!('showDirectoryPicker' in window)) {
-      if (onFallbackFolderTrigger) {
-        onFallbackFolderTrigger();
-      } else {
-        showToast('Use "Select Phone Folder" on this browser.');
-      }
-      return;
-    }
-    try {
-      // @ts-expect-error showDirectoryPicker is standard File System Access API
-      const dirHandle: FileSystemDirectoryHandle = await window.showDirectoryPicker({
-        id: 'reckoning-all-things-root',
-        mode: 'readwrite',
-      });
-      setRootHandle(dirHandle);
-      await saveRootDirectoryHandle(dirHandle);
-      const nextPerms: PermissionState = {
-        ...permissions,
-        musicAndAudio: true,
-        photosAndVideos: true,
-        allFilesAccess: true,
-        realTimeSyncEnabled: true,
-      };
-      setPermissions(nextPerms);
-      await savePermissions(nextPerms);
-      await syncLiveDirectory(dirHandle);
-      setPermissionsOpen(false);
-      showToast(`THE RECONING OF ALL THINGS active on "${dirHandle.name}"`);
-    } catch (err) {
-      const errName = (err as Error)?.name;
-      if (errName === 'AbortError') return;
-      if (onFallbackFolderTrigger) {
-        onFallbackFolderTrigger();
-      } else {
-        showToast('Use "Select Phone Folder" to grant storage access.');
-      }
-    }
-  };
-
-  const handleReconnectSavedFolder = async () => {
-    if (!rootHandle) return;
-    const ok = await verifyDirectoryPermission(rootHandle, true);
-    if (ok) {
-      await syncLiveDirectory(rootHandle);
-      showToast('Reconnected internal storage');
-    }
-  };
-
-  const handleRescanOriginalArtAndDates = useCallback(() => {
-    scannedMetaIdsRef.current.clear();
-    setMetaRescanTick((t) => t + 1);
-    showToast('Re-scanning all songs for original artwork & file dates...');
-  }, [showToast]);
-
-  // Level newly uploaded/imported audio files > 15 min immediately as Audiobooks + extract original art & dates
-  const inspectAndLevelUploadedAudio = useCallback(
-    async (uploadedEntries: DeviceFileEntry[]) => {
-      const audioOnly = uploadedEntries.filter((e) => e.category === 'audio');
-      if (audioOnly.length === 0) return;
-
-      let leveledAudiobookCount = 0;
-      let lastAudiobookTitle = '';
-
-      for (const entry of audioOnly) {
-        const file = await resolveEntryFile(entry);
-        if (!file) continue;
-        const [parsed, dur] = await Promise.all([
-          parseAudioFileTags(file),
-          probeAudioDuration(file),
-        ]);
-        const existing = trackRecordsRef.current[entry.id];
-        const finalDur = dur > 0 ? dur : existing?.duration || 0;
-        const title = existing?.title || parsed.title || entry.name.replace(/\.[^.]+$/, '');
-        const fileDate =
-          preservedOriginalDatesRef.current[entry.name] ||
-          existing?.originalFileDate ||
-          (entry.lastModified > 0 ? entry.lastModified : existing?.addedAt || Date.now());
-
-        const updated: StoredTrackRecord = {
-          ...existing,
-          id: entry.id,
-          title,
-          artist:
-            existing?.artist && existing.artist !== '<unknown>'
-              ? existing.artist
-              : parsed.artist || '<unknown>',
-          album:
-            existing?.album || parsed.album || entry.folderPath.split('/').pop() || '',
-          genre: existing?.genre ? existing.genre : parsed.genre || '',
-          year: existing?.year ?? parsed.year,
-          duration: finalDur,
-          coverBlob: existing?.hasCustomCover
-            ? existing.coverBlob
-            : parsed.coverBlob || existing?.coverBlob,
-          hasCustomCover: existing?.hasCustomCover || false,
-          playCount: existing?.playCount || 0,
-          lastPlayedAt: existing?.lastPlayedAt || 0,
-          addedAt: fileDate,
-          originalFileDate: fileDate,
-          metaParserVersion: CURRENT_META_PARSER_VERSION,
-          isFavorite: existing?.isFavorite || false,
-          resumePositionSec: existing?.resumePositionSec || 0,
-          completed: existing?.completed || false,
-          bookmarks: existing?.bookmarks,
-        };
-        await saveTrackRecord(updated);
-        scannedMetaIdsRef.current.add(entry.id);
-        trackRecordsRef.current = { ...trackRecordsRef.current, [entry.id]: updated };
-        setTrackRecords((prev) => ({ ...prev, [entry.id]: updated }));
-
-        if (isAudiobookDuration(finalDur)) {
-          leveledAudiobookCount += 1;
-          lastAudiobookTitle = title;
-        }
+        next[track.id] = clamped;
+        if (track.fingerprint) next[track.fingerprint] = clamped;
+        if (looseKey) next[looseKey] = clamped;
       }
 
-      if (leveledAudiobookCount === 1) {
-        showToast(`"${lastAudiobookTitle}" (>15 min) leveled as Audiobook`);
-      } else if (leveledAudiobookCount > 1) {
-        showToast(`${leveledAudiobookCount} uploaded files (>15 min) leveled as Audiobooks`);
-      }
-    },
-    [showToast]
-  );
-
-  // Mobile fallback folder picker (scans songs/audiobooks/PDFs/art — skips phone videos)
-  const handlePickFallbackDirectory = async (files: FileList) => {
-    void requestPersistentStorage();
-    const nonVideoFiles = Array.from(files).filter(
-      (f) => categorizeFile(f.name, f.type) !== 'video'
-    );
-    for (const f of nonVideoFiles) {
-      if (f.lastModified > 0) {
-        preservedOriginalDatesRef.current[f.name] = f.lastModified;
-      }
-    }
-    const { entries: nextEntries, folders: nextFolders, fallbackRecords } =
-      await fileListToEntriesAsync(nonVideoFiles);
-    await saveFallbackFilesBatch(fallbackRecords);
-    setEntries((prev) => {
-      const map = new Map(prev.map((p) => [p.id, p]));
-      for (const e of nextEntries) map.set(e.id, e);
-      return Array.from(map.values()).sort((a, b) => {
-        const fCmp = compareFolderPaths(a.folderPath, b.folderPath);
-        if (fCmp !== 0) return fCmp;
-        return compareNatural(a.name, b.name);
-      });
-    });
-    setFolders((prev) => Array.from(new Set([...prev, ...nextFolders])).sort(compareFolderPaths));
-    const nextPerms: PermissionState = {
-      ...permissions,
-      musicAndAudio: true,
-      photosAndVideos: true,
-      allFilesAccess: true,
-      realTimeSyncEnabled: true,
-    };
-    setPermissions(nextPerms);
-    await savePermissions(nextPerms);
-    setPermissionsOpen(false);
-    const audioCount = nextEntries.filter((e) => e.category === 'audio').length;
-    showToast(
-      audioCount > 0
-        ? `Added ${audioCount} song(s) across ${nextFolders.length || 1} folder(s) — saved permanently`
-        : `Saved ${nextEntries.length} non-video files with original dates`
-    );
-    void inspectAndLevelUploadedAudio(nextEntries);
-  };
-
-  const handlePickMultipleFiles = async (files: FileList, targetFolder?: string) => {
-    void requestPersistentStorage();
-    const cleanTarget = targetFolder && targetFolder !== 'Internal Storage' ? targetFolder : '';
-    for (const f of Array.from(files)) {
-      if (f.lastModified > 0) {
-        preservedOriginalDatesRef.current[f.name] = f.lastModified;
-      }
-    }
-    const { entries: nextEntries, folders: nextFolders, fallbackRecords } =
-      await fileListToEntriesAsync(files, cleanTarget);
-
-    await saveFallbackFilesBatch(fallbackRecords);
-
-    const now = Date.now();
-    for (const e of nextEntries) {
-      const originalDate = e.lastModified > 0 ? e.lastModified : now;
-      if (e.category === 'audio' && !trackRecordsRef.current[e.id]) {
-        const rec: StoredTrackRecord = {
-          id: e.id,
-          title: e.name.replace(/\.[^.]+$/, ''),
-          artist: '<unknown>',
-          album: e.folderPath.split('/').pop() || '',
-          genre: '',
-          duration: 0,
-          playCount: 0,
-          lastPlayedAt: 0,
-          addedAt: originalDate,
-          originalFileDate: originalDate,
-          isFavorite: false,
-        };
-        void saveTrackRecord(rec);
-        trackRecordsRef.current = { ...trackRecordsRef.current, [e.id]: rec };
-        setTrackRecords((prev) => (prev[e.id] ? prev : { ...prev, [e.id]: rec }));
-      } else if (e.category === 'pdf' && !pdfStatesRef.current[e.id]) {
-        const st: PdfDocState = {
-          id: e.id,
-          starred: false,
-          lastOpenedAt: 0,
-          addedAt: originalDate,
-          currentPage: 1,
-          totalPages: 0,
-          zoom: 1,
-        };
-        void savePdfState(st);
-        setPdfStates((prev) => (prev[e.id] ? prev : { ...prev, [e.id]: st }));
-      }
-    }
-    setEntries((prev) => {
-      const map = new Map(prev.map((p) => [p.id, p]));
-      for (const e of nextEntries) map.set(e.id, e);
-      return Array.from(map.values()).sort((a, b) => {
-        const fCmp = compareFolderPaths(a.folderPath, b.folderPath);
-        if (fCmp !== 0) return fCmp;
-        return compareNatural(a.name, b.name);
-      });
-    });
-    setFolders((prev) => Array.from(new Set([...prev, ...nextFolders])).sort(compareFolderPaths));
-    const nextPerms: PermissionState = {
-      ...permissions,
-      musicAndAudio: true,
-      allFilesAccess: true,
-    };
-    setPermissions(nextPerms);
-    await savePermissions(nextPerms);
-    setPermissionsOpen(false);
-    showToast(
-      cleanTarget
-        ? `Saved ${nextEntries.length} file(s) inside "${cleanTarget}"`
-        : `Saved ${nextEntries.length} file(s) keeping folders & dates`
-    );
-    void inspectAndLevelUploadedAudio(nextEntries);
-  };
-
-  const handleTogglePermission = (key: keyof PermissionState) => {
-    const nextVal = !permissions[key];
-    if (key === 'allFilesAccess' && nextVal && isNativeAndroidStorageAvailable()) {
-      void requestNativeStorageAccess(true);
-    }
-    const next = { ...permissions, [key]: nextVal };
-    setPermissions(next);
-    void savePermissions(next);
-  };
-
-  const handleToggleDisplayOverOtherApps = async () => {
-    if (isNativeAndroidStorageAvailable()) {
-      const status = await checkNativeStoragePermissions();
-      if (!status.overlayGranted) {
-        pendingOverlayRequestRef.current = true;
-        await requestNativeOverlayPermission();
-        showToast('Enable "Display over other apps" for Symphony No. 9 in Settings');
-        return;
-      }
-    }
-    const nextVal = !permissions.displayOverOtherApps;
-    const next = { ...permissions, displayOverOtherApps: nextVal };
-    setPermissions(next);
-    await savePermissions(next);
-    await setNativeFloatingOverlay(nextVal);
-    showToast(
-      nextVal ? 'Floating mini-player enabled over other apps' : 'Floating mini-player disabled'
-    );
-  };
-
-  const handleClearAllUploadedData = async () => {
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current.removeAttribute('src');
-      audioRef.current.load();
-    }
-    if (currentObjectUrlRef.current) {
-      URL.revokeObjectURL(currentObjectUrlRef.current);
-      currentObjectUrlRef.current = null;
-    }
-    setIsPlaying(false);
-    setCurrentTrackId(null);
-    setCurrentTime(0);
-    setDuration(0);
-    setQueueIds([]);
-    setEntries([]);
-    setFolders([]);
-    setTrackRecords({});
-    trackRecordsRef.current = {};
-    setPlaylists([]);
-    setPdfStates({});
-    setWallpapers([]);
-    setRootHandle(null);
-    setNativeStorageConnected(false);
-    scannedMetaIdsRef.current.clear();
-    void clearAndroidMediaNotification();
-    await clearAllUploadedLibraryData();
-    showToast('Deleted all uploaded songs, videos, PDFs, and cached library data');
-  };
-
-  const persistAudiobookProgress = useCallback(
-    (trackId: string | null, posSec: number, durSec: number, forceCompleted = false) => {
-      if (!trackId) return;
-      const existing = trackRecordsRef.current[trackId];
-      const knownDur = durSec > 0 ? durSec : existing?.duration || 0;
-      if (!isAudiobookDuration(knownDur)) return;
-
-      const isNearEnd = forceCompleted || (knownDur > 0 && posSec >= knownDur - 4);
-      const nextResume = isNearEnd ? 0 : Math.max(0, Math.floor(posSec));
-      const nextCompleted = isNearEnd ? true : false;
-      const entry = audioEntriesRef.current.find((e) => e.id === trackId);
-
-      const updated: StoredTrackRecord = {
-        ...existing,
-        id: trackId,
-        title: existing?.title || entry?.name.replace(/\.[^.]+$/, '') || 'Audiobook',
-        artist: existing?.artist || '<unknown>',
-        album: existing?.album || entry?.folderPath.split('/').pop() || '',
-        genre: existing?.genre || '',
-        duration: knownDur,
-        playCount: existing?.playCount || 0,
-        lastPlayedAt: existing?.lastPlayedAt || Date.now(),
-        addedAt: existing?.addedAt || entry?.lastModified || Date.now(),
-        isFavorite: existing?.isFavorite || false,
-        resumePositionSec: nextResume,
-        completed: nextCompleted,
-        bookmarks: existing?.bookmarks,
-      };
-      trackRecordsRef.current = { ...trackRecordsRef.current, [trackId]: updated };
-      setTrackRecords((prev) => ({ ...prev, [trackId]: updated }));
-      void saveTrackRecord(updated);
+      positionsRef.current = next;
+      setSavedPositions(next);
+      persistPositions(next);
     },
     []
   );
 
-  // Audio playback controls — instant streaming playback & instant notification
-  const playTrackById = useCallback(
-    async (
-      trackId: string,
-      queueListIds?: string[],
-      options?: { startAtSec?: number; restart?: boolean }
-    ) => {
-      const target = audioEntries.find((e) => e.id === trackId);
-      if (!target) return;
-
-      // Save outgoing audiobook progress before switching tracks
-      if (currentTrackIdRef.current && audioRef.current) {
-        const outgoingId = currentTrackIdRef.current;
-        const outDur = Number.isFinite(audioRef.current.duration)
-          ? audioRef.current.duration
-          : trackRecordsRef.current[outgoingId]?.duration || 0;
-        persistAudiobookProgress(outgoingId, audioRef.current.currentTime || 0, outDur);
-      }
-
-      if (queueListIds && queueListIds.length > 0) {
-        setQueueIds(queueListIds);
-      } else if (!queueIds.includes(trackId)) {
-        setQueueIds((prev) => [...prev, trackId]);
-      }
-
-      let srcUrl: string | null = null;
-      let resolvedFileDirect: File | null = null;
-      if (target.nativeUrl) {
-        // Stream directly from Android storage URL in 0ms without downloading multi-MB blobs
-        srcUrl = target.nativeUrl;
-      } else if (target.file) {
-        resolvedFileDirect = target.file;
-        srcUrl = URL.createObjectURL(target.file);
-      } else {
-        resolvedFileDirect = await resolveEntryFile(target);
-        if (!resolvedFileDirect) {
-          showToast('Unable to read audio file.');
-          return;
-        }
-        srcUrl = URL.createObjectURL(resolvedFileDirect);
-      }
-
-      if (!audioRef.current) {
-        audioRef.current = new Audio();
-      }
-      const audio = audioRef.current;
-      if (currentObjectUrlRef.current) {
-        URL.revokeObjectURL(currentObjectUrlRef.current);
-        currentObjectUrlRef.current = null;
-      }
-      if (srcUrl.startsWith('blob:')) {
-        currentObjectUrlRef.current = srcUrl;
-      }
-
-      const prev = trackRecordsRef.current[trackId];
-      const knownDur = prev?.duration || 0;
-      let resumeTarget: number | null = null;
-      if (options?.restart) {
-        resumeTarget = 0;
-      } else if (typeof options?.startAtSec === 'number') {
-        resumeTarget = Math.max(0, options.startAtSec);
-      } else if (
-        isAudiobookDuration(knownDur) &&
-        !prev?.completed &&
-        (prev?.resumePositionSec || 0) > 5 &&
-        (prev?.resumePositionSec || 0) < knownDur - 5
-      ) {
-        resumeTarget = prev!.resumePositionSec!;
-      }
-      pendingSeekRef.current = resumeTarget;
-
-      audio.src = srcUrl;
-      audio.volume = volume;
-      audio.playbackRate = isAudiobookDuration(knownDur) ? audiobookSpeed : 1;
-      setCurrentTrackId(trackId);
-      setDuration(knownDur > 0 ? knownDur : 0);
-      setCurrentTime(resumeTarget ?? 0);
-
-      // Immediately post notification right at click time (zero wait for async tag parsing)
-      const immediateTitle = prev?.title || target.name.replace(/\.[^.]+$/, '');
-      const immediateArtist = prev?.artist || '<unknown>';
-      const immediateAlbum = prev?.album || target.folderPath.split('/').pop() || '';
-      const cachedArt = getCachedLockScreenArtworkDataUrl(prev?.coverBlob);
-      void syncAndroidMediaNotification({
-        title: immediateTitle,
-        artist: immediateArtist,
-        album: immediateAlbum,
-        isPlaying: true,
-        isFavorite: Boolean(prev?.isFavorite),
-        durationSec: knownDur,
-        positionSec: resumeTarget ?? 0,
-        playbackRate: isAudiobookDuration(knownDur) ? audiobookSpeed : 1,
-        artworkDataUrl: cachedArt,
-      });
-
-      try {
-        await audio.play();
-        if (pendingSeekRef.current !== null && audio.readyState >= 1) {
-          audio.currentTime = pendingSeekRef.current;
-          setCurrentTime(pendingSeekRef.current);
-          pendingSeekRef.current = null;
-        }
-        setIsPlaying(true);
-      } catch {
-        setIsPlaying(false);
-      }
-
-      // Extract real album art & duration asynchronously without delaying audio or notification
-      let resolvedCover = prev?.coverBlob;
-      let resolvedTitle = prev?.title;
-      let resolvedArtist = prev?.artist;
-      let resolvedAlbum = prev?.album;
-      let resolvedGenre = prev?.genre;
-      let resolvedYear = prev?.year;
-      let resolvedDur =
-        knownDur > 0
-          ? knownDur
-          : Number.isFinite(audio.duration) && audio.duration > 0
-            ? audio.duration
-            : 0;
-
-      if (!resolvedCover || !resolvedDur || resolvedDur <= 0) {
-        if (target.nativePath && isNativeAndroidStorageAvailable()) {
-          const nativeMeta = await getNativeAudioMetadata(target.nativePath);
-          if (nativeMeta) {
-            if (!resolvedTitle && nativeMeta.title) resolvedTitle = nativeMeta.title;
-            if ((!resolvedArtist || resolvedArtist === '<unknown>') && nativeMeta.artist) {
-              resolvedArtist = nativeMeta.artist;
-            }
-            if (!resolvedAlbum && nativeMeta.album) resolvedAlbum = nativeMeta.album;
-            if (!resolvedGenre && nativeMeta.genre) resolvedGenre = nativeMeta.genre;
-            if (resolvedYear === undefined && nativeMeta.year !== undefined) {
-              resolvedYear = nativeMeta.year;
-            }
-            if (nativeMeta.durationSec && nativeMeta.durationSec > 0) {
-              resolvedDur = nativeMeta.durationSec;
-            }
-            if (!resolvedCover && !prev?.hasCustomCover && nativeMeta.artworkDataUrl) {
-              resolvedCover = await dataUrlToBlob(nativeMeta.artworkDataUrl);
-            }
-          }
-        } else {
-          const fileForTags = resolvedFileDirect || (await resolveEntryFile(target));
-          if (fileForTags) {
-            const [parsed, probed] = await Promise.all([
-              !resolvedCover ? parseAudioFileTags(fileForTags) : Promise.resolve({}),
-              !resolvedDur || resolvedDur <= 0
-                ? probeAudioDuration(fileForTags)
-                : Promise.resolve(resolvedDur),
-            ]);
-            const pTags = parsed as {
-              title?: string;
-              artist?: string;
-              album?: string;
-              genre?: string;
-              year?: number;
-              coverBlob?: Blob;
-            };
-            if (!resolvedCover) resolvedCover = pTags.coverBlob;
-            if (probed > 0) resolvedDur = probed;
-            if (!resolvedTitle && pTags.title) resolvedTitle = pTags.title;
-            if ((!resolvedArtist || resolvedArtist === '<unknown>') && pTags.artist) {
-              resolvedArtist = pTags.artist;
-            }
-            if (!resolvedAlbum && pTags.album) resolvedAlbum = pTags.album;
-            if (!resolvedGenre && pTags.genre) resolvedGenre = pTags.genre;
-            if (resolvedYear === undefined && pTags.year !== undefined) resolvedYear = pTags.year;
-          }
-        }
-
-        if (!resolvedCover && !prev?.hasCustomCover) {
-          const folderImg = findFolderCoverEntry(
-            entriesRef.current.filter((e) => e.category === 'image' && e.folderPath === target.folderPath)
-          );
-          if (folderImg) {
-            resolvedCover = (await resolveEntryFile(folderImg)) || undefined;
-          }
-        }
-      }
-
-      if (resolvedDur > 0 && currentTrackIdRef.current === trackId) {
-        setDuration(resolvedDur);
-      }
-
-      const updated: StoredTrackRecord = {
-        ...prev,
-        id: trackId,
-        title: resolvedTitle || target.name.replace(/\.[^.]+$/, ''),
-        artist: resolvedArtist || '<unknown>',
-        album: resolvedAlbum || target.folderPath.split('/').pop() || '',
-        genre: resolvedGenre || '',
-        year: resolvedYear,
-        duration: resolvedDur,
-        coverBlob: resolvedCover,
-        hasCustomCover: prev?.hasCustomCover,
-        playCount: (prev?.playCount || 0) + 1,
-        lastPlayedAt: Date.now(),
-        addedAt: prev?.addedAt || target.lastModified,
-        isFavorite: prev?.isFavorite || false,
-        resumePositionSec: options?.restart ? 0 : prev?.resumePositionSec || 0,
-        completed: options?.restart ? false : prev?.completed || false,
-        bookmarks: prev?.bookmarks,
-      };
-      trackRecordsRef.current = { ...trackRecordsRef.current, [trackId]: updated };
-      await saveTrackRecord(updated);
-      setTrackRecords((r) => ({ ...r, [trackId]: updated }));
-    },
-    [audioEntries, queueIds, volume, audiobookSpeed, showToast, persistAudiobookProgress]
-  );
-
-  // Sync HTMLAudioElement playbackRate whenever audiobook speed or current track changes
+  // Hydrate persisted audio library, custom wallpapers, and exact resume position on startup
   useEffect(() => {
-    const audio = audioRef.current;
-    if (!audio) return;
-    const activeDur =
-      duration > 0
-        ? duration
-        : (currentTrackId ? trackRecords[currentTrackId]?.duration : 0) || 0;
-    const isBook = isAudiobookDuration(activeDur);
-    audio.playbackRate = isBook ? audiobookSpeed : 1;
-    if ('preservesPitch' in audio) {
-      audio.preservesPitch = true;
-    }
-  }, [currentTrackId, duration, trackRecords, audiobookSpeed]);
-
-  const handleNextTrack = useCallback(() => {
-    if (queueIds.length === 0) return;
-    if (repeatMode === 'one' && currentTrackId) {
-      if (audioRef.current) {
-        audioRef.current.currentTime = 0;
-        void audioRef.current.play();
-      }
-      return;
-    }
-    if (shuffle && queueIds.length > 1) {
-      const others = queueIds.filter((id) => id !== currentTrackId);
-      const nextId = others[Math.floor(Math.random() * others.length)];
-      void playTrackById(nextId);
-      return;
-    }
-    const idx = currentTrackId ? queueIds.indexOf(currentTrackId) : -1;
-    const nextIdx = idx + 1;
-    if (nextIdx < queueIds.length) {
-      void playTrackById(queueIds[nextIdx]);
-    } else if (repeatMode === 'all' && queueIds.length > 0) {
-      void playTrackById(queueIds[0]);
-    } else {
-      setIsPlaying(false);
-    }
-  }, [queueIds, currentTrackId, shuffle, repeatMode, playTrackById]);
-
-  const handlePrevTrack = useCallback(() => {
-    if (audioRef.current && audioRef.current.currentTime > 3) {
-      audioRef.current.currentTime = 0;
-      return;
-    }
-    if (queueIds.length === 0) return;
-    const idx = currentTrackId ? queueIds.indexOf(currentTrackId) : 0;
-    const prevIdx = idx > 0 ? idx - 1 : queueIds.length - 1;
-    void playTrackById(queueIds[prevIdx]);
-  }, [queueIds, currentTrackId, playTrackById]);
-
-  // Attach HTMLAudioElement listeners
-  const lastMediaPosSyncRef = useRef(0);
-  useEffect(() => {
-    if (!audioRef.current) audioRef.current = new Audio();
-    const audio = audioRef.current;
-
-    const onTime = () => {
-      const pos = audio.currentTime || 0;
-      setCurrentTime(pos);
-      const now = Date.now();
-      const dur = Number.isFinite(audio.duration) ? audio.duration : 0;
-      if (now - lastMediaPosSyncRef.current >= 950) {
-        lastMediaPosSyncRef.current = now;
-        updateAndroidMediaPosition(
-          dur,
-          pos,
-          !audio.paused,
-          isAudiobookDuration(dur) ? audiobookSpeed : 1
-        );
-      }
-      if (currentTrackIdRef.current && now - lastProgressSavedAtRef.current >= 3000) {
-        lastProgressSavedAtRef.current = now;
-        persistAudiobookProgress(currentTrackIdRef.current, pos, dur);
-      }
-    };
-    const onDur = () => {
-      const dur = Number.isFinite(audio.duration) ? audio.duration : 0;
-      setDuration(dur);
-      if (pendingSeekRef.current !== null && dur > 0) {
-        const clamped = Math.min(Math.max(0, pendingSeekRef.current), Math.max(0, dur - 1));
-        audio.currentTime = clamped;
-        setCurrentTime(clamped);
-        pendingSeekRef.current = null;
-      }
-      const activeId = currentTrackIdRef.current;
-      if (activeId && dur > 0) {
-        const rec = trackRecordsRef.current[activeId];
-        if (!rec || !rec.duration || Math.abs(rec.duration - dur) > 1) {
-          const entry = audioEntriesRef.current.find((e) => e.id === activeId);
-          const updated: StoredTrackRecord = {
-            ...rec,
-            id: activeId,
-            title: rec?.title || entry?.name.replace(/\.[^.]+$/, '') || 'Track',
-            artist: rec?.artist || '<unknown>',
-            album: rec?.album || entry?.folderPath.split('/').pop() || '',
-            genre: rec?.genre || '',
-            duration: dur,
-            playCount: rec?.playCount || 0,
-            lastPlayedAt: rec?.lastPlayedAt || 0,
-            addedAt: rec?.addedAt || entry?.lastModified || Date.now(),
-            isFavorite: rec?.isFavorite || false,
-          };
-          trackRecordsRef.current = { ...trackRecordsRef.current, [activeId]: updated };
-          setTrackRecords((prev) => ({ ...prev, [activeId]: updated }));
-          void saveTrackRecord(updated);
-        }
-      }
-      updateAndroidMediaPosition(
-        dur,
-        audio.currentTime || 0,
-        !audio.paused,
-        isAudiobookDuration(dur) ? audiobookSpeed : 1
-      );
-    };
-    const onPlay = () => {
-      setIsPlaying(true);
-      const dur = Number.isFinite(audio.duration) ? audio.duration : 0;
-      updateAndroidMediaPosition(
-        dur,
-        audio.currentTime || 0,
-        true,
-        isAudiobookDuration(dur) ? audiobookSpeed : 1
-      );
-    };
-    const onPause = () => {
-      setIsPlaying(false);
-      const dur = Number.isFinite(audio.duration) ? audio.duration : 0;
-      updateAndroidMediaPosition(
-        dur,
-        audio.currentTime || 0,
-        false,
-        isAudiobookDuration(dur) ? audiobookSpeed : 1
-      );
-      if (currentTrackIdRef.current) {
-        persistAudiobookProgress(currentTrackIdRef.current, audio.currentTime || 0, dur);
-      }
-    };
-    const onEnded = () => {
-      if (currentTrackIdRef.current) {
-        const dur = Number.isFinite(audio.duration) ? audio.duration : 0;
-        persistAudiobookProgress(currentTrackIdRef.current, dur, dur, true);
-      }
-      handleNextTrack();
-    };
-
-    audio.addEventListener('timeupdate', onTime);
-    audio.addEventListener('loadedmetadata', onDur);
-    audio.addEventListener('durationchange', onDur);
-    audio.addEventListener('play', onPlay);
-    audio.addEventListener('pause', onPause);
-    audio.addEventListener('ended', onEnded);
-
-    return () => {
-      audio.removeEventListener('timeupdate', onTime);
-      audio.removeEventListener('loadedmetadata', onDur);
-      audio.removeEventListener('durationchange', onDur);
-      audio.removeEventListener('play', onPlay);
-      audio.removeEventListener('pause', onPause);
-      audio.removeEventListener('ended', onEnded);
-    };
-  }, [handleNextTrack, persistAudiobookProgress, audiobookSpeed]);
-
-  const handleToggleFavorite = useCallback(async (trackId: string) => {
-    const entry = audioEntriesRef.current.find((e) => e.id === trackId);
-    const prev = trackRecordsRef.current[trackId];
-    const updated: StoredTrackRecord = {
-      ...prev,
-      id: trackId,
-      title: prev?.title || entry?.name.replace(/\.[^.]+$/, '') || 'Track',
-      artist: prev?.artist || '<unknown>',
-      album: prev?.album || '',
-      genre: prev?.genre || '',
-      year: prev?.year,
-      duration: prev?.duration || 0,
-      coverBlob: prev?.coverBlob,
-      hasCustomCover: prev?.hasCustomCover,
-      playCount: prev?.playCount || 0,
-      lastPlayedAt: prev?.lastPlayedAt || 0,
-      addedAt: prev?.addedAt || entry?.lastModified || Date.now(),
-      isFavorite: !(prev?.isFavorite || false),
-    };
-    trackRecordsRef.current = { ...trackRecordsRef.current, [trackId]: updated };
-    setTrackRecords((r) => ({ ...r, [trackId]: updated }));
-    await saveTrackRecord(updated);
-  }, []);
-
-  // Wire full Android Media Notification + Lock Screen controls (Web MediaSession + Capacitor Native)
-  useEffect(() => {
-    const onSeekTo = (sec: number) => {
-      if (!audioRef.current) return;
-      const dur = Number.isFinite(audioRef.current.duration) ? audioRef.current.duration : duration;
-      const clamped = Math.max(0, dur > 0 ? Math.min(dur, sec) : sec);
-      audioRef.current.currentTime = clamped;
-      setCurrentTime(clamped);
-      updateAndroidMediaPosition(
-        dur,
-        clamped,
-        !audioRef.current.paused,
-        isAudiobookDuration(dur) ? audiobookSpeed : 1
-      );
-    };
-
-    const onStop = () => {
-      if (audioRef.current) {
-        audioRef.current.pause();
-        audioRef.current.currentTime = 0;
-      }
-      setIsPlaying(false);
-      setCurrentTime(0);
-      void clearAndroidMediaNotification();
-    };
-
-    if ('mediaSession' in navigator) {
-      const safeSetHandler = (
-        action: MediaSessionAction,
-        handler: MediaSessionActionHandler | null
-      ) => {
-        try {
-          navigator.mediaSession.setActionHandler(action, handler);
-        } catch {
-          // unsupported action on older browser
-        }
-      };
-
-      safeSetHandler('play', () => void audioRef.current?.play());
-      safeSetHandler('pause', () => audioRef.current?.pause());
-      safeSetHandler('previoustrack', handlePrevTrack);
-      safeSetHandler('nexttrack', handleNextTrack);
-      safeSetHandler('stop', onStop);
-      safeSetHandler('seekbackward', (details) => {
-        const offset = details.seekOffset || 10;
-        onSeekTo((audioRef.current?.currentTime || 0) - offset);
-      });
-      safeSetHandler('seekforward', (details) => {
-        const offset = details.seekOffset || 10;
-        onSeekTo((audioRef.current?.currentTime || 0) + offset);
-      });
-      safeSetHandler('seekto', (details) => {
-        if (typeof details.seekTime === 'number') {
-          onSeekTo(details.seekTime);
-        }
-      });
-    }
-
-    const unsubscribeNative = subscribeNativeMediaActions({
-      onPlay: () => void audioRef.current?.play(),
-      onPause: () => audioRef.current?.pause(),
-      onPrev: handlePrevTrack,
-      onNext: handleNextTrack,
-      onFavorite: () => {
-        if (currentTrackIdRef.current) {
-          void handleToggleFavorite(currentTrackIdRef.current);
-        }
-      },
-      onSeekTo,
-      onStop,
-    });
-
-    return () => {
-      unsubscribeNative();
-    };
-  }, [handlePrevTrack, handleNextTrack, handleToggleFavorite, duration, audiobookSpeed]);
-
-  // Reactive Android Media Notification & Lock Screen Full-Art Sync
-  const activeCoverBlob = currentTrackId ? trackRecords[currentTrackId]?.coverBlob : undefined;
-  const activeTrackIsFavorite = currentTrackId
-    ? Boolean(trackRecords[currentTrackId]?.isFavorite)
-    : false;
-  const activeTrackTitle = currentTrackId
-    ? trackRecords[currentTrackId]?.title ||
-      audioEntries.find((e) => e.id === currentTrackId)?.name.replace(/\.[^.]+$/, '') ||
-      'Symphony No. 9'
-    : '';
-  const activeTrackArtist = currentTrackId
-    ? trackRecords[currentTrackId]?.artist || '<unknown>'
-    : '';
-  const activeTrackAlbum = currentTrackId ? trackRecords[currentTrackId]?.album || '' : '';
-  const activeRecordDuration = currentTrackId ? trackRecords[currentTrackId]?.duration || 0 : 0;
-
-  useEffect(() => {
-    if (!currentTrackId) {
-      void clearAndroidMediaNotification();
-      return;
-    }
-
     let cancelled = false;
-    const effectiveDur =
-      duration > 0
-        ? duration
-        : audioRef.current?.duration && Number.isFinite(audioRef.current.duration)
-          ? audioRef.current.duration
-          : activeRecordDuration;
 
-    const cachedArt = getCachedLockScreenArtworkDataUrl(activeCoverBlob);
-    // Fire immediately with cached art (or null) so the notification never lags behind artwork decoding
-    void syncAndroidMediaNotification({
-      title: activeTrackTitle,
-      artist: activeTrackArtist,
-      album: activeTrackAlbum,
-      isPlaying,
-      isFavorite: activeTrackIsFavorite,
-      durationSec: effectiveDur,
-      positionSec: audioRef.current?.currentTime || 0,
-      playbackRate: isAudiobookDuration(effectiveDur) ? audiobookSpeed : 1,
-      artworkDataUrl: cachedArt,
-    });
+    const hydrate = async () => {
+      const [storedTracks, storedWallpapers] = await Promise.all([
+        loadStoredTracks(),
+        loadStoredWallpapers(),
+      ]);
+      if (cancelled) return;
 
-    if (activeCoverBlob && !cachedArt) {
-      void (async () => {
-        const dataUrl = await blobToLockScreenDataUrl(activeCoverBlob);
-        if (cancelled || !dataUrl) return;
-        const latestDur =
-          duration > 0
-            ? duration
-            : audioRef.current?.duration && Number.isFinite(audioRef.current.duration)
-              ? audioRef.current.duration
-              : activeRecordDuration;
-        await syncAndroidMediaNotification({
-          title: activeTrackTitle,
-          artist: activeTrackArtist,
-          album: activeTrackAlbum,
-          isPlaying,
-          isFavorite: activeTrackIsFavorite,
-          durationSec: latestDur,
-          positionSec: audioRef.current?.currentTime || 0,
-          playbackRate: isAudiobookDuration(latestDur) ? audiobookSpeed : 1,
-          artworkDataUrl: dataUrl,
+      if (storedWallpapers.length > 0) {
+        setWallpapers([...INITIAL_WALLPAPERS, ...storedWallpapers]);
+      }
+
+      audioEngine.setEqBands(eqSettings.bands);
+      audioEngine.setCaveReverb(eqSettings.caveReverb);
+      audioEngine.setVolume(isMuted ? 0 : volume);
+      audioEngine.setBackgroundVolume(bgVolume);
+      audioEngine.setBackgroundLoop(bgLoop);
+      audioEngine.setBackgroundEndedCallback(() => setBgPlaying(false));
+
+      if (storedTracks.length > 0) {
+        const existingIds = new Set(stateRef.current.tracks.map((t) => t.id));
+        const mergedTracks =
+          stateRef.current.tracks.length === 0
+            ? storedTracks
+            : [...stateRef.current.tracks, ...storedTracks.filter((t) => !existingIds.has(t.id))];
+
+        setTracks(mergedTracks);
+        setPlaylists((prevPl) => autoBuildAudiobookPlaylists(mergedTracks, prevPl));
+
+        // Ensure restored visible tracks aren't stranded outside every queue
+        setQueues((prev) => {
+          const base = prev.length > 0 ? prev : INITIAL_QUEUES;
+          const queuedIds = new Set(base.flatMap((q) => q.trackIds));
+          const missingIds = storedTracks
+            .filter((t) => !t.isCloaked && !queuedIds.has(t.id))
+            .map((t) => t.id);
+          if (missingIds.length === 0) return base;
+          const targetId = base.some((q) => q.id === stateRef.current.activeQueueId)
+            ? stateRef.current.activeQueueId
+            : base[0].id;
+          return base.map((q) =>
+            q.id === targetId ? { ...q, trackIds: [...missingIds, ...q.trackIds] } : q
+          );
         });
-      })();
-    }
 
+        // Do not clobber if the user already imported/started playing a track before hydration completed
+        if (!stateRef.current.currentTrackId) {
+          const preferredId = initialSavedState?.lastTrackId;
+          const restoredTrack =
+            storedTracks.find((t) => t.id === preferredId) ??
+            storedTracks.find((t) => !t.isCloaked) ??
+            storedTracks[0];
+
+          if (restoredTrack) {
+            const resumeAt = getSavedTrackPosition(positionsRef.current, restoredTrack);
+            setCurrentTrackId(restoredTrack.id);
+            setCurrentTime(resumeAt);
+            void audioEngine.loadTrack(restoredTrack, resumeAt, false);
+          }
+        }
+      }
+
+      setStorageHydrated(true);
+    };
+
+    void hydrate();
     return () => {
       cancelled = true;
     };
+    // Run once on initial mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Sync global CSS accent tokens with chosen visualizer color
+  useEffect(() => {
+    applyCaveAccentColor(visualizerColor, syncAccentColor);
+  }, [visualizerColor, syncAccentColor]);
+
+  // Persist player preferences, queues, playlists, and active track ID
+  useEffect(() => {
+    if (!storageHydrated) return;
+    savePersistedPlayerState({
+      lastTrackId: currentTrackId,
+      lastTrackPosition: currentTrackId ? (positionsRef.current[currentTrackId] ?? 0) : 0,
+      activeQueueId,
+      queues,
+      playlists,
+      volume,
+      isMuted,
+      shuffle,
+      repeatMode,
+      eqSettings,
+      appearance,
+      bgTrackId,
+      bgVolume,
+      bgLoop,
+      visualizerMode,
+      visualizerSensitivity,
+      visualizerColor,
+      visualizerDensity,
+      visualizerGlow,
+      syncAccentColor,
+    });
   }, [
+    storageHydrated,
     currentTrackId,
-    activeTrackTitle,
-    activeTrackArtist,
-    activeTrackAlbum,
-    activeCoverBlob,
-    activeTrackIsFavorite,
-    activeRecordDuration,
     isPlaying,
-    duration,
-    audiobookSpeed,
+    activeQueueId,
+    queues,
+    playlists,
+    volume,
+    isMuted,
+    shuffle,
+    repeatMode,
+    eqSettings,
+    appearance,
+    bgTrackId,
+    bgVolume,
+    bgLoop,
+    visualizerMode,
+    visualizerSensitivity,
+    visualizerColor,
+    visualizerDensity,
+    visualizerGlow,
+    syncAccentColor,
   ]);
 
-  const handleTogglePlayPause = () => {
-    const audio = audioRef.current;
-    if (!audio || !currentTrackId) {
-      if (audioEntries.length > 0) {
-        void playTrackById(
-          audioEntries[0].id,
-          audioEntries.map((e) => e.id)
+  // Flush exact moment left when page/app hides or closes
+  useEffect(() => {
+    const flushCurrentMoment = () => {
+      const active = stateRef.current.tracks.find(
+        (t) => t.id === stateRef.current.currentTrackId
+      );
+      if (active) {
+        const exactTime = audioEngine.getCurrentTime();
+        savePositionForTrack(active, exactTime, true);
+      }
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        flushCurrentMoment();
+      }
+    };
+
+    window.addEventListener('pagehide', flushCurrentMoment);
+    window.addEventListener('beforeunload', flushCurrentMoment);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.removeEventListener('pagehide', flushCurrentMoment);
+      window.removeEventListener('beforeunload', flushCurrentMoment);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [savePositionForTrack]);
+
+  const playTrackById = useCallback(
+    (
+      trackId: string,
+      queueIdOverride?: string,
+      queueIdx?: number,
+      options?: { restart?: boolean }
+    ) => {
+      const target = stateRef.current.tracks.find((t) => t.id === trackId);
+      if (!target) return;
+
+      // Save outgoing track's exact second before switching
+      if (stateRef.current.currentTrackId && stateRef.current.currentTrackId !== target.id) {
+        const prevTrack = stateRef.current.tracks.find(
+          (t) => t.id === stateRef.current.currentTrackId
         );
+        if (prevTrack) {
+          savePositionForTrack(prevTrack, audioEngine.getCurrentTime(), true);
+        }
+      }
+
+      const startAt = options?.restart
+        ? 0
+        : getSavedTrackPosition(positionsRef.current, target);
+
+      setCurrentTrackId(target.id);
+      setCurrentTime(startAt);
+      setIsPlaying(true);
+
+      if (queueIdOverride !== undefined && queueIdx !== undefined) {
+        setQueues((prev) =>
+          prev.map((q) => (q.id === queueIdOverride ? { ...q, currentIndex: queueIdx } : q))
+        );
+      }
+
+      void audioEngine.playTrack(target, startAt);
+    },
+    [savePositionForTrack]
+  );
+
+  const advanceQueue = useCallback(
+    (fromNaturalEnd: boolean) => {
+      const {
+        tracks: allTracks,
+        queues: qs,
+        activeQueueId: qId,
+        shuffle: isShuffle,
+        repeatMode: repeat,
+        visibleTracks: vis,
+        currentTrackId: activeId,
+      } = stateRef.current;
+
+      const finishedTrack = allTracks.find((t) => t.id === activeId) ?? null;
+      if (fromNaturalEnd && finishedTrack) {
+        savePositionForTrack(finishedTrack, 0, true);
+      } else if (!fromNaturalEnd && finishedTrack) {
+        savePositionForTrack(finishedTrack, audioEngine.getCurrentTime(), true);
+      }
+
+      const visSet = new Set(vis.map((t) => t.id));
+      const queue = qs.find((q) => q.id === qId);
+      const playableIds = queue ? queue.trackIds.filter((id) => visSet.has(id)) : [];
+      if (!queue || playableIds.length === 0) {
+        setIsPlaying(false);
+        return;
+      }
+
+      if (repeat === 'one' && activeId) {
+        playTrackById(activeId, queue.id, queue.currentIndex, { restart: fromNaturalEnd });
+        return;
+      }
+
+      const currentPos = Math.max(0, playableIds.indexOf(activeId ?? playableIds[0]));
+      let nextPos = currentPos + 1;
+
+      if (isShuffle && playableIds.length > 1) {
+        let randPos = currentPos;
+        while (randPos === currentPos) {
+          randPos = Math.floor(Math.random() * playableIds.length);
+        }
+        nextPos = randPos;
+      } else if (nextPos >= playableIds.length) {
+        if (repeat === 'all') {
+          nextPos = 0;
+        } else {
+          setIsPlaying(false);
+          audioEngine.pause();
+          return;
+        }
+      }
+
+      const nextId = playableIds[nextPos];
+      if (nextId) {
+        const rawIdx = queue.trackIds.indexOf(nextId);
+        playTrackById(nextId, queue.id, rawIdx >= 0 ? rawIdx : 0, {
+          restart: fromNaturalEnd && nextId === activeId,
+        });
+      }
+    },
+    [playTrackById, savePositionForTrack]
+  );
+
+  const handleNext = useCallback(() => {
+    advanceQueue(false);
+  }, [advanceQueue]);
+
+  const handlePrev = useCallback(() => {
+    if (currentTime > 3) {
+      audioEngine.seek(0);
+      setCurrentTime(0);
+      savePositionForTrack(currentTrack, 0, true);
+      return;
+    }
+    const visSet = new Set(visibleTracks.map((t) => t.id));
+    const queue = queues.find((q) => q.id === activeQueueId);
+    const playableIds = queue ? queue.trackIds.filter((id) => visSet.has(id)) : [];
+    if (!queue || playableIds.length === 0) return;
+
+    const currentPos = Math.max(0, playableIds.indexOf(currentTrackId ?? playableIds[0]));
+    const prevPos = currentPos > 0 ? currentPos - 1 : playableIds.length - 1;
+    const prevId = playableIds[prevPos];
+    if (prevId) {
+      const rawIdx = queue.trackIds.indexOf(prevId);
+      playTrackById(prevId, queue.id, rawIdx >= 0 ? rawIdx : 0);
+    }
+  }, [
+    activeQueueId,
+    currentTime,
+    currentTrack,
+    currentTrackId,
+    playTrackById,
+    queues,
+    savePositionForTrack,
+    visibleTracks,
+  ]);
+
+  useEffect(() => {
+    audioEngine.setCallbacks(
+      (time) => {
+        setCurrentTime(time);
+        const active = stateRef.current.tracks.find(
+          (t) => t.id === stateRef.current.currentTrackId
+        );
+        if (active && stateRef.current.isPlaying) {
+          savePositionForTrack(active, time, false);
+        }
+      },
+      () => advanceQueue(true),
+      (trackId, realDuration) => {
+        const target = stateRef.current.tracks.find((t) => t.id === trackId);
+        if (!target || target.duration === realDuration) return;
+        const nextTracks = stateRef.current.tracks.map((t) => {
+          if (t.id !== trackId) return t;
+          const updated = { ...t, duration: realDuration };
+          void updateStoredTrackMetadata(updated);
+          return updated;
+        });
+        setTracks(nextTracks);
+        if (target.duration === 0 && realDuration >= 600) {
+          setPlaylists((prevPl) => autoBuildAudiobookPlaylists(nextTracks, prevPl));
+        }
+      }
+    );
+  }, [advanceQueue, savePositionForTrack]);
+
+  useEffect(() => {
+    if (sleepRemaining === null) return;
+    const id = window.setInterval(() => {
+      setSleepRemaining((prev) => {
+        if (prev === null) return null;
+        if (prev <= 1) {
+          audioEngine.pause();
+          audioEngine.pauseBackground();
+          const active = stateRef.current.tracks.find(
+            (t) => t.id === stateRef.current.currentTrackId
+          );
+          if (active) {
+            savePositionForTrack(active, audioEngine.getCurrentTime(), true);
+          }
+          setIsPlaying(false);
+          setBgPlaying(false);
+          return null;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(id);
+  }, [sleepRemaining, savePositionForTrack]);
+
+  const handleTogglePlay = useCallback(() => {
+    if (!currentTrack) return;
+    if (isPlaying) {
+      audioEngine.pause();
+      const exact = audioEngine.getCurrentTime();
+      setCurrentTime(exact);
+      savePositionForTrack(currentTrack, exact, true);
+      setIsPlaying(false);
+    } else {
+      setIsPlaying(true);
+      void audioEngine.resume();
+    }
+  }, [currentTrack, isPlaying, savePositionForTrack]);
+
+  const handleStop = useCallback(() => {
+    audioEngine.stop();
+    setIsPlaying(false);
+    setCurrentTime(0);
+    if (currentTrack) {
+      savePositionForTrack(currentTrack, 0, true);
+    }
+    if ('mediaSession' in navigator) {
+      navigator.mediaSession.playbackState = 'none';
+    }
+  }, [currentTrack, savePositionForTrack]);
+
+  // Sync Android Media Notification & Windows Media Transport Controls (SMTC)
+  useEffect(() => {
+    if (!('mediaSession' in navigator)) return;
+
+    let cancelled = false;
+
+    const updateMetadata = async () => {
+      if (!currentTrack) {
+        navigator.mediaSession.metadata = null;
+        navigator.mediaSession.playbackState = 'none';
+        return;
+      }
+
+      let resolvedArt = currentTrack.artwork;
+      if (resolvedArt.startsWith('blob:')) {
+        try {
+          const blob = await fetch(resolvedArt).then((r) => r.blob());
+          resolvedArt = await new Promise<string>((resolve) => {
+            const reader = new FileReader();
+            reader.onloadend = () =>
+              resolve(typeof reader.result === 'string' ? reader.result : currentTrack.artwork);
+            reader.onerror = () => resolve(currentTrack.artwork);
+            reader.readAsDataURL(blob);
+          });
+        } catch {
+          resolvedArt = `${window.location.origin}/pwa-512x512.png`;
+        }
+      } else if (!resolvedArt.startsWith('http') && !resolvedArt.startsWith('data:')) {
+        resolvedArt = `${window.location.origin}${resolvedArt.startsWith('/') ? '' : '/'}${resolvedArt}`;
+      }
+
+      if (cancelled) return;
+
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: currentTrack.title,
+        artist: currentTrack.artist,
+        album: currentTrack.album,
+        artwork: [
+          { src: resolvedArt, sizes: '512x512', type: 'image/jpeg' },
+          { src: `${window.location.origin}/pwa-512x512.png`, sizes: '512x512', type: 'image/png' },
+        ],
+      });
+      navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused';
+    };
+
+    void updateMetadata();
+    return () => {
+      cancelled = true;
+    };
+  }, [currentTrack, isPlaying]);
+
+  useEffect(() => {
+    if (!('mediaSession' in navigator)) return;
+
+    const safeSetHandler = (
+      action: MediaSessionAction,
+      handler: MediaSessionActionHandler | null
+    ) => {
+      try {
+        navigator.mediaSession.setActionHandler(action, handler);
+      } catch {
+        // ignore unsupported media session actions on older browsers
+      }
+    };
+
+    safeSetHandler('play', () => {
+      if (!isPlaying && currentTrack) handleTogglePlay();
+    });
+    safeSetHandler('pause', () => {
+      if (isPlaying) handleTogglePlay();
+    });
+    safeSetHandler('stop', () => {
+      handleStop();
+    });
+    safeSetHandler('previoustrack', () => {
+      handlePrev();
+    });
+    safeSetHandler('nexttrack', () => {
+      handleNext();
+    });
+    safeSetHandler('seekbackward', (details) => {
+      const offset = details.seekOffset ?? 10;
+      const nextPos = Math.max(0, currentTime - offset);
+      audioEngine.seek(nextPos);
+      setCurrentTime(nextPos);
+      savePositionForTrack(currentTrack, nextPos, true);
+    });
+    safeSetHandler('seekforward', (details) => {
+      const offset = details.seekOffset ?? 10;
+      const maxDur = currentTrack?.duration ?? currentTime + offset;
+      const nextPos = Math.min(maxDur, currentTime + offset);
+      audioEngine.seek(nextPos);
+      setCurrentTime(nextPos);
+      savePositionForTrack(currentTrack, nextPos, true);
+    });
+    safeSetHandler('seekto', (details) => {
+      if (typeof details.seekTime === 'number') {
+        audioEngine.seek(details.seekTime);
+        setCurrentTime(details.seekTime);
+        savePositionForTrack(currentTrack, details.seekTime, true);
+      }
+    });
+
+    return () => {
+      safeSetHandler('play', null);
+      safeSetHandler('pause', null);
+      safeSetHandler('stop', null);
+      safeSetHandler('previoustrack', null);
+      safeSetHandler('nexttrack', null);
+      safeSetHandler('seekbackward', null);
+      safeSetHandler('seekforward', null);
+      safeSetHandler('seekto', null);
+    };
+  }, [
+    currentTime,
+    currentTrack,
+    handleNext,
+    handlePrev,
+    handleStop,
+    handleTogglePlay,
+    isPlaying,
+    savePositionForTrack,
+  ]);
+
+  useEffect(() => {
+    if (!('mediaSession' in navigator) || !currentTrack) return;
+    try {
+      if (typeof navigator.mediaSession.setPositionState === 'function') {
+        navigator.mediaSession.setPositionState({
+          duration: Math.max(1, currentTrack.duration),
+          playbackRate: 1,
+          position: Math.min(currentTime, Math.max(1, currentTrack.duration)),
+        });
+      }
+    } catch {
+      // ignore invalid position state during track switch
+    }
+  }, [currentTime, currentTrack]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        handleTogglePlay();
+      } else if (e.code === 'ArrowRight') {
+        const nextPos = Math.min(currentTrack?.duration ?? currentTime + 5, currentTime + 5);
+        audioEngine.seek(nextPos);
+        setCurrentTime(nextPos);
+        savePositionForTrack(currentTrack, nextPos, true);
+      } else if (e.code === 'ArrowLeft') {
+        const nextPos = Math.max(0, currentTime - 5);
+        audioEngine.seek(nextPos);
+        setCurrentTime(nextPos);
+        savePositionForTrack(currentTrack, nextPos, true);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [currentTime, currentTrack, handleTogglePlay, savePositionForTrack]);
+
+  const handleImportAudioFiles = async (
+    files: FileList | File[],
+    importAsCloaked = false,
+    playAsBackground = false,
+    targetPlaylistId?: string
+  ) => {
+    const fileArr = Array.from(files);
+    const audioFiles = fileArr.filter((f) => {
+      if (f.type.startsWith('image/')) return false;
+      if (f.type.startsWith('audio/') || f.type === 'video/mp4' || f.type === 'video/webm') {
+        return true;
+      }
+      if (
+        /\.(mp3|wav|ogg|oga|opus|m4a|m4b|m4p|mp4|flac|aac|wma|aiff|aif|alac|webm|3gp|amr|mka|caf)$/i.test(
+          f.name
+        )
+      ) {
+        return true;
+      }
+      // Android/WebView pickers sometimes return application/octet-stream or empty type for .m4b audiobooks
+      const isNonAudioExt = /\.(jpe?g|png|webp|gif|svg|txt|pdf|zip|rar|json|xml|html?|apk|exe)$/i.test(
+        f.name
+      );
+      return (!f.type || f.type === 'application/octet-stream') && !isNonAudioExt;
+    });
+    if (audioFiles.length === 0) return;
+
+    // Check if an accompanying cover image file was dropped alongside audiobooks
+    const companionImage = fileArr.find((f) => f.type.startsWith('image/'));
+    const companionArtUrl = companionImage ? URL.createObjectURL(companionImage) : undefined;
+
+    const importedPairs: Array<{ track: Track; file: File }> = [];
+
+    for (const file of audioFiles) {
+      const objectUrl = URL.createObjectURL(file);
+      const fingerprint = buildTrackFingerprint(file);
+
+      const probeDuration = new Promise<number>((resolve) => {
+        const probe = new Audio();
+        probe.preload = 'metadata';
+        let done = false;
+        const finish = (secs: number) => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          probe.removeAttribute('src');
+          probe.load();
+          resolve(secs);
+        };
+        const timer = window.setTimeout(() => finish(0), 2500);
+        probe.addEventListener('loadedmetadata', () => {
+          finish(
+            Number.isFinite(probe.duration) && probe.duration > 0
+              ? Math.round(probe.duration)
+              : 0
+          );
+        });
+        probe.addEventListener('error', () => finish(0));
+        probe.src = objectUrl;
+      });
+
+      const metaPromise = Promise.race([
+        extractAudioMetadata(file).catch(
+          () => ({}) as { title?: string; artist?: string; album?: string; artworkUrl?: string }
+        ),
+        new Promise<{ title?: string; artist?: string; album?: string; artworkUrl?: string }>(
+          (resolve) => window.setTimeout(() => resolve({}), 3000)
+        ),
+      ]);
+
+      const [duration, meta] = await Promise.all([probeDuration, metaPromise]);
+
+      const fallbackTitle = file.name.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ');
+      const ext = file.name.split('.').pop()?.toUpperCase() || 'AUDIO';
+      const resolvedArt = meta.artworkUrl || companionArtUrl || COVER_MIDNIGHT_ECHOES;
+
+      const newTrack: Track = {
+        id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        title: meta.title || fallbackTitle,
+        artist: meta.artist || (ext === 'M4B' ? 'Audiobook' : 'Local Audio'),
+        album: meta.album || (ext === 'M4B' ? fallbackTitle : "Bill's Library"),
+        duration,
+        artwork: resolvedArt,
+        hasOriginalArt: Boolean(meta.artworkUrl || companionArtUrl),
+        format: ext,
+        sourceType: 'local',
+        audioUrl: objectUrl,
+        fingerprint,
+        isFavorite: false,
+        isCloaked: importAsCloaked,
+        addedAt: Date.now(),
+      };
+
+      importedPairs.push({ track: newTrack, file });
+    }
+
+    // Share extracted cover artwork across parts of the same audiobook series
+    const seriesArtMap = new Map<string, string>();
+    for (const existing of stateRef.current.tracks) {
+      if (existing.hasOriginalArt) {
+        const key = extractAudiobookSeries(existing.title, existing.album).seriesKey;
+        if (key && !seriesArtMap.has(key)) {
+          seriesArtMap.set(key, existing.artwork);
+        }
+      }
+    }
+    for (const { track } of importedPairs) {
+      if (track.hasOriginalArt) {
+        const key = extractAudiobookSeries(track.title, track.album).seriesKey;
+        if (key && !seriesArtMap.has(key)) {
+          seriesArtMap.set(key, track.artwork);
+        }
+      }
+    }
+    for (const pair of importedPairs) {
+      if (!pair.track.hasOriginalArt) {
+        const key = extractAudiobookSeries(pair.track.title, pair.track.album).seriesKey;
+        const sharedArt = key ? seriesArtMap.get(key) : undefined;
+        if (sharedArt) {
+          pair.track = { ...pair.track, artwork: sharedArt, hasOriginalArt: true };
+        }
+      }
+    }
+
+    // Sort newly imported parts numerically (1, 2, ..., 10) so Chapter/Part 1 plays first
+    importedPairs.sort((a, b) => compareTracksNumerically(a.track, b.track));
+
+    for (const { track, file } of importedPairs) {
+      void saveTrackToStorage(track, file);
+    }
+
+    const importedTracks = importedPairs.map((p) => p.track);
+    const nextAllTracks = [...importedTracks, ...stateRef.current.tracks];
+    setTracks((prev) => [...importedTracks, ...prev]);
+
+    if (playAsBackground) {
+      if (importedTracks[0]) {
+        const bg = importedTracks[0];
+        setBgTrackId(bg.id);
+        setBgPlaying(true);
+        void audioEngine.playBackgroundTrack(bg);
       }
       return;
     }
-    if (audio.paused) void audio.play();
-    else audio.pause();
-  };
 
-  const handleSeek = (sec: number) => {
-    setCurrentTime(sec);
-    if (audioRef.current) {
-      audioRef.current.currentTime = sec;
-      const dur = Number.isFinite(audioRef.current.duration)
-        ? audioRef.current.duration
-        : duration || activeRecordDuration;
-      updateAndroidMediaPosition(
-        dur,
-        sec,
-        !audioRef.current.paused,
-        isAudiobookDuration(dur) ? audiobookSpeed : 1
-      );
-    }
-  };
-
-  const handleVolumeChange = (vol: number) => {
-    setVolume(vol);
-    if (audioRef.current) audioRef.current.volume = vol;
-  };
-
-  const handleSaveTrackMetadata = async (
-    entryId: string,
-    updates: {
-      title: string;
-      artist: string;
-      album: string;
-      genre?: string;
-      year?: number;
-      coverBlob?: Blob | null;
-    }
-  ) => {
-    const entry = audioEntries.find((e) => e.id === entryId);
-    const prev = trackRecordsRef.current[entryId];
-    const nextCover =
-      updates.coverBlob === null
-        ? undefined
-        : updates.coverBlob !== undefined
-          ? updates.coverBlob
-          : prev?.coverBlob;
-
-    const updated: StoredTrackRecord = {
-      ...prev,
-      id: entryId,
-      title: updates.title,
-      artist: updates.artist,
-      album: updates.album,
-      genre: updates.genre !== undefined ? updates.genre : prev?.genre || '',
-      year: 'year' in updates ? updates.year : prev?.year,
-      duration: prev?.duration || 0,
-      coverBlob: nextCover,
-      hasCustomCover: updates.coverBlob === null ? false : Boolean(nextCover),
-      playCount: prev?.playCount || 0,
-      lastPlayedAt: prev?.lastPlayedAt || 0,
-      addedAt: prev?.addedAt || entry?.lastModified || Date.now(),
-      isFavorite: prev?.isFavorite || false,
-    };
-    await saveTrackRecord(updated);
-    setTrackRecords((r) => ({ ...r, [entryId]: updated }));
-    showToast('Updated audio artwork & tags');
-  };
-
-  // Wallpaper handlers
-  const handleAddWallpaperFile = async (file: File) => {
-    const isGif = file.type === 'image/gif' || file.name.toLowerCase().endsWith('.gif');
-    const isVideo = file.type.startsWith('video/') || /\.(mp4|webm)$/i.test(file.name);
-
-    let width: number | undefined;
-    let height: number | undefined;
-    if (!isVideo) {
-      try {
-        const url = URL.createObjectURL(file);
-        const dims = await new Promise<{ w: number; h: number }>((resolve) => {
-          const img = new Image();
-          img.onload = () => resolve({ w: img.naturalWidth, h: img.naturalHeight });
-          img.onerror = () => resolve({ w: 0, h: 0 });
-          img.src = url;
-        });
-        URL.revokeObjectURL(url);
-        if (dims.w > 0) {
-          width = dims.w;
-          height = dims.h;
-        }
-      } catch {
-        // ignore
-      }
-    }
-
-    const durableWallpaperBlob = await materializeFileBlob(
-      file,
-      file.type || (isGif ? 'image/gif' : 'image/jpeg')
-    );
-
-    const item: WallpaperItem = {
-      id: `wp:${Date.now()}:${Math.random().toString(36).slice(2, 7)}`,
-      name: file.name,
-      mimeType: file.type || (isGif ? 'image/gif' : 'image/jpeg'),
-      isGif,
-      isVideo,
-      size: file.size,
-      width,
-      height,
-      createdAt: Date.now(),
-      blob: durableWallpaperBlob,
-    };
-    void requestPersistentStorage();
-    await saveWallpaper(item);
-    setWallpapers((prev) => [item, ...prev]);
-    const nextCfg: WallpaperConfig = {
-      ...wallpaperConfig,
-      activeWallpaperId: item.id,
-      scope: wallpaperConfig.scope === 'off' ? 'global' : wallpaperConfig.scope,
-    };
-    setWallpaperConfig(nextCfg);
-    await saveWallpaperConfig(nextCfg);
-    showToast(`Applied "${file.name}" wallpaper`);
-  };
-
-  const handleUpdateWallpaperConfig = (next: WallpaperConfig) => {
-    setWallpaperConfig(next);
-    void saveWallpaperConfig(next);
-  };
-
-  const handleDeleteWallpaper = async (id: string) => {
-    await dbDeleteWallpaper(id);
-    setWallpapers((prev) => prev.filter((w) => w.id !== id));
-    if (wallpaperConfig.activeWallpaperId === id) {
-      const next = { ...wallpaperConfig, activeWallpaperId: null };
-      setWallpaperConfig(next);
-      await saveWallpaperConfig(next);
-    }
-  };
-
-  // File operations (create folder, upload, rename, delete)
-  const handleCreateFolder = async (parentPath: string, name: string) => {
-    const clean = name.replace(/[\\/]/g, '').trim();
-    if (!clean) return;
-    const fullPath = parentPath ? `${parentPath}/${clean}` : clean;
-    if (rootHandle && !needsReconnect) {
-      const ok = await createSubfolderInHandle(rootHandle, parentPath, clean);
-      if (ok) {
-        await syncLiveDirectory();
-        showToast(`Created folder "${clean}"`);
-        return;
-      }
-    } else if (nativeStorageConnected && isNativeAndroidStorageAvailable()) {
-      const ok = await createNativeFolder(parentPath, clean);
-      if (ok) {
-        await syncLiveDirectory();
-        showToast(`Created folder "${clean}"`);
-        return;
-      }
-    }
-    setFolders((prev) => Array.from(new Set([...prev, fullPath])).sort());
-    showToast(`Created folder "${clean}"`);
-  };
-
-  const handleUploadToFolder = async (folderPath: string, files: FileList) => {
-    void requestPersistentStorage();
-    const cleanTarget = folderPath && folderPath !== 'Internal Storage' ? folderPath : '';
-    const fileArr = Array.from(files);
-    const hasVideoUpload = fileArr.some((f) => categorizeFile(f.name, f.type) === 'video');
-    for (const f of fileArr) {
-      if (f.lastModified > 0) {
-        preservedOriginalDatesRef.current[f.name] = f.lastModified;
-      }
-    }
-    if (rootHandle && !needsReconnect && !hasVideoUpload) {
-      const count = await writeUploadedFilesToDirectory(rootHandle, cleanTarget, files);
-      if (count > 0) {
-        await syncLiveDirectory();
-        showToast(`Saved ${count} file(s) inside "${cleanTarget || rootHandle.name}"`);
-        return;
-      }
-    }
-    // Save manually uploaded videos & local uploads permanently inside IndexedDB so they persist across launches
-    const { entries: patchedEntries, folders: newFolders, fallbackRecords } =
-      await fileListToEntriesAsync(files, cleanTarget);
-    await saveFallbackFilesBatch(fallbackRecords);
-    setEntries((prev) => {
-      const map = new Map(prev.map((p) => [p.id, p]));
-      for (const e of patchedEntries) map.set(e.id, e);
-      return Array.from(map.values()).sort((a, b) => {
-        const fCmp = compareFolderPaths(a.folderPath, b.folderPath);
-        if (fCmp !== 0) return fCmp;
-        return compareNatural(a.name, b.name);
-      });
-    });
-    if (newFolders.length > 0) {
-      setFolders((prev) => Array.from(new Set([...prev, ...newFolders])).sort(compareFolderPaths));
-    }
-    showToast(
-      `Saved ${patchedEntries.length} file(s) inside "${cleanTarget || 'Internal Storage'}"`
-    );
-    void inspectAndLevelUploadedAudio(patchedEntries);
-  };
-
-  const handleUploadAudioFromWorkspace = async (files: FileList, targetFolder?: string) => {
-    const cleanTarget = targetFolder && targetFolder !== 'Internal Storage' ? targetFolder : '';
-    const fileArr = Array.from(files);
-    const hasVideoUpload = fileArr.some((f) => categorizeFile(f.name, f.type) === 'video');
-    for (const f of fileArr) {
-      if (f.lastModified > 0) {
-        preservedOriginalDatesRef.current[f.name] = f.lastModified;
-      }
-    }
-    if (rootHandle && !needsReconnect && !hasVideoUpload) {
-      const count = await writeUploadedFilesToDirectory(rootHandle, cleanTarget, files);
-      if (count > 0) {
-        await syncLiveDirectory();
-        showToast(
-          cleanTarget
-            ? `Uploaded ${count} file(s) inside "${cleanTarget}"`
-            : `Uploaded ${count} file(s) — keeping folders, dates & art`
+    if (!importAsCloaked) {
+      setSearchQuery('');
+      const currentQueues = stateRef.current.queues.length > 0 ? stateRef.current.queues : INITIAL_QUEUES;
+      const targetId = currentQueues.some((q) => q.id === stateRef.current.activeQueueId)
+        ? stateRef.current.activeQueueId
+        : currentQueues[0].id;
+      setActiveQueueId(targetId);
+      setQueues((prev) => {
+        const baseQueues = prev.length > 0 ? prev : INITIAL_QUEUES;
+        return baseQueues.map((q) =>
+          q.id === targetId
+            ? {
+                ...q,
+                trackIds: [...importedTracks.map((t) => t.id), ...q.trackIds],
+                currentIndex: 0,
+              }
+            : q
         );
-        return;
+      });
+      setPlaylists((prevPl) => {
+        const importedIds = importedTracks.map((t) => t.id);
+        let updated = prevPl;
+        if (targetPlaylistId) {
+          updated = prevPl.map((pl) =>
+            pl.id === targetPlaylistId
+              ? {
+                  ...pl,
+                  trackIds: [...pl.trackIds, ...importedIds.filter((id) => !pl.trackIds.includes(id))],
+                }
+              : pl
+          );
+        }
+        return autoBuildAudiobookPlaylists(nextAllTracks, updated);
+      });
+      if (!targetPlaylistId) {
+        setActiveTab('queue');
+      }
+      if (importedTracks[0]) {
+        if (currentTrack) {
+          savePositionForTrack(currentTrack, audioEngine.getCurrentTime(), true);
+        }
+        const firstTrack = importedTracks[0];
+        const resumeAt = getSavedTrackPosition(positionsRef.current, firstTrack);
+        setCurrentTrackId(firstTrack.id);
+        setCurrentTime(resumeAt);
+        setIsPlaying(true);
+        void audioEngine.playTrack(firstTrack, resumeAt);
       }
     }
-    await handlePickMultipleFiles(files, cleanTarget || undefined);
   };
 
-  const handleChangeAudiobookSpeed = (speed: number) => {
-    setAudiobookSpeed(speed);
-    try {
-      localStorage.setItem('symphony_audiobook_speed_v1', String(speed));
-    } catch {
-      // ignore
-    }
-    showToast(`Audiobook speed: ${speed}×`);
-  };
-
-  const handleResetAudiobookProgress = async (trackId: string) => {
-    const existing = trackRecordsRef.current[trackId];
-    const entry = audioEntriesRef.current.find((e) => e.id === trackId);
-    const updated: StoredTrackRecord = {
-      ...existing,
-      id: trackId,
-      title: existing?.title || entry?.name.replace(/\.[^.]+$/, '') || 'Audiobook',
-      artist: existing?.artist || '<unknown>',
-      album: existing?.album || entry?.folderPath.split('/').pop() || '',
-      genre: existing?.genre || '',
-      duration: existing?.duration || 0,
-      playCount: existing?.playCount || 0,
-      lastPlayedAt: existing?.lastPlayedAt || 0,
-      addedAt: existing?.addedAt || entry?.lastModified || Date.now(),
-      isFavorite: existing?.isFavorite || false,
-      resumePositionSec: 0,
-      completed: false,
-      bookmarks: existing?.bookmarks,
-    };
-    await saveTrackRecord(updated);
-    setTrackRecords((prev) => ({ ...prev, [trackId]: updated }));
-    if (currentTrackId === trackId && audioRef.current) {
-      audioRef.current.currentTime = 0;
-      setCurrentTime(0);
-    }
-    showToast('Reset audiobook progress');
-  };
-
-  const handleAddAudiobookBookmark = async (
-    trackId: string,
-    timeSec: number,
-    label?: string
-  ) => {
-    const existing = trackRecordsRef.current[trackId];
-    const entry = audioEntriesRef.current.find((e) => e.id === trackId);
-    const prevBookmarks = Array.isArray(existing?.bookmarks) ? existing.bookmarks : [];
-    const safeTime = Math.max(0, Math.floor(timeSec));
-    const bookmark: AudiobookBookmark = {
-      id: `abm:${Date.now()}:${Math.random().toString(36).slice(2, 6)}`,
-      timeSec: safeTime,
-      label: label?.trim() || `Bookmark #${prevBookmarks.length + 1}`,
-      createdAt: Date.now(),
-    };
-    const nextBookmarks = [bookmark, ...prevBookmarks].sort((a, b) => a.timeSec - b.timeSec);
-    const updated: StoredTrackRecord = {
-      ...existing,
-      id: trackId,
-      title: existing?.title || entry?.name.replace(/\.[^.]+$/, '') || 'Audiobook',
-      artist: existing?.artist || '<unknown>',
-      album: existing?.album || entry?.folderPath.split('/').pop() || '',
-      genre: existing?.genre || '',
-      duration: existing?.duration || 0,
-      playCount: existing?.playCount || 0,
-      lastPlayedAt: existing?.lastPlayedAt || 0,
-      addedAt: existing?.addedAt || entry?.lastModified || Date.now(),
-      isFavorite: existing?.isFavorite || false,
-      resumePositionSec: existing?.resumePositionSec || 0,
-      completed: existing?.completed || false,
-      bookmarks: nextBookmarks,
-    };
-    await saveTrackRecord(updated);
-    setTrackRecords((prev) => ({ ...prev, [trackId]: updated }));
-    showToast(`Saved audiobook bookmark`);
-  };
-
-  const handleDeleteAudiobookBookmark = async (trackId: string, bookmarkId: string) => {
-    const existing = trackRecordsRef.current[trackId];
-    if (!existing || !Array.isArray(existing.bookmarks)) return;
-    const nextBookmarks = existing.bookmarks.filter((b) => b.id !== bookmarkId);
-    const updated: StoredTrackRecord = {
-      ...existing,
-      bookmarks: nextBookmarks,
-    };
-    await saveTrackRecord(updated);
-    setTrackRecords((prev) => ({ ...prev, [trackId]: updated }));
-  };
-
-  const handleRenameFile = async (entry: DeviceFileEntry, newName: string) => {
-    const clean = newName.replace(/[\\/]/g, '').trim();
-    if (!clean || clean === entry.name) return;
-    if (entry.handle && entry.parentHandle) {
-      const ok = await renameEntryInHandle(entry, clean);
-      if (ok) {
-        await syncLiveDirectory();
-        showToast(`Renamed to "${clean}"`);
-        return;
+  const handleResetTrackPosition = useCallback(
+    (trackId: string) => {
+      const target = tracks.find((t) => t.id === trackId) ?? null;
+      if (!target) return;
+      savePositionForTrack(target, 0, true);
+      if (currentTrackId === trackId) {
+        audioEngine.seek(0);
+        setCurrentTime(0);
       }
-    } else if (entry.nativePath && isNativeAndroidStorageAvailable()) {
-      const ok = await renameNativeFile(entry.nativePath, clean);
-      if (ok) {
-        await syncLiveDirectory();
-        showToast(`Renamed to "${clean}"`);
-        return;
+    },
+    [currentTrackId, savePositionForTrack, tracks]
+  );
+
+  const handleToggleCloak = (trackId: string) => {
+    const target = tracks.find((t) => t.id === trackId);
+    if (!target) return;
+    const updatedTrack = { ...target, isCloaked: !target.isCloaked };
+    setTracks((prev) => prev.map((t) => (t.id === trackId ? updatedTrack : t)));
+    void updateStoredTrackMetadata(updatedTrack);
+
+    // If we just cloaked the currently playing track while vault is locked, pause or switch safely
+    if (currentTrackId === trackId && !target.isCloaked && !cloakUnlocked) {
+      savePositionForTrack(target, audioEngine.getCurrentTime(), true);
+      audioEngine.pause();
+      setIsPlaying(false);
+      const fallback = visibleTracks.find((t) => t.id !== trackId) ?? null;
+      setCurrentTrackId(fallback?.id ?? null);
+      if (fallback) {
+        const resumeAt = getSavedTrackPosition(positionsRef.current, fallback);
+        setCurrentTime(resumeAt);
+        void audioEngine.loadTrack(fallback, resumeAt, false);
+      } else {
+        setCurrentTime(0);
       }
     }
-    setEntries((prev) =>
-      prev.map((e) =>
-        e.id === entry.id
-          ? {
-              ...e,
-              name: clean,
-              relativePath: e.folderPath ? `${e.folderPath}/${clean}` : clean,
-            }
-          : e
+  };
+
+  const handleLockCloak = () => {
+    setCloakUnlocked(false);
+    if (currentTrack?.isCloaked) {
+      savePositionForTrack(currentTrack, audioEngine.getCurrentTime(), true);
+      audioEngine.pause();
+      setIsPlaying(false);
+      const fallback = visibleTracks[0] ?? null;
+      setCurrentTrackId(fallback?.id ?? null);
+      if (fallback) {
+        const resumeAt = getSavedTrackPosition(positionsRef.current, fallback);
+        setCurrentTime(resumeAt);
+        void audioEngine.loadTrack(fallback, resumeAt, false);
+      } else {
+        setCurrentTime(0);
+      }
+    }
+  };
+
+  const handleReplaceTrackArtwork = (trackId: string, file: File) => {
+    const newUrl = URL.createObjectURL(file);
+    setTracks((prev) =>
+      prev.map((t) => {
+        if (t.id !== trackId) return t;
+        const updated = { ...t, artwork: newUrl, hasOriginalArt: true };
+        void updateStoredTrackMetadata(updated);
+        return updated;
+      })
+    );
+  };
+
+  const handleUploadWallpaper = (file: File) => {
+    const url = URL.createObjectURL(file);
+    const id = `custom-wp-${Date.now()}`;
+    const name = file.name.replace(/\.[^/.]+$/, '').slice(0, 22) || 'Custom Wallpaper';
+    const preset: WallpaperPreset = {
+      id,
+      name,
+      subtitle: 'Custom upload',
+      url,
+      isCustom: true,
+    };
+    setWallpapers((prev) => [...prev, preset]);
+    setAppearance((prev) => ({ ...prev, selectedId: id }));
+    void saveWallpaperToStorage(preset, file);
+  };
+
+  const handleDeleteWallpaper = (wallpaperId: string) => {
+    const target = wallpapers.find((w) => w.id === wallpaperId);
+    if (!target?.isCustom) return;
+    if (target.url.startsWith('blob:')) {
+      URL.revokeObjectURL(target.url);
+    }
+    setWallpapers((prev) => prev.filter((w) => w.id !== wallpaperId));
+    setAppearance((prev) =>
+      prev.selectedId === wallpaperId ? { ...prev, selectedId: INITIAL_WALLPAPERS[0].id } : prev
+    );
+    void deleteWallpaperFromStorage(wallpaperId);
+  };
+
+  const handleDeleteTracks = useCallback(
+    (trackIds: string[]) => {
+      if (trackIds.length === 0) return;
+      const deleteSet = new Set(trackIds);
+      const removedTracks = stateRef.current.tracks.filter((t) => deleteSet.has(t.id));
+      if (removedTracks.length === 0) return;
+
+      for (const t of removedTracks) {
+        if (t.audioUrl?.startsWith('blob:')) {
+          URL.revokeObjectURL(t.audioUrl);
+        }
+      }
+
+      const remainingTracks = stateRef.current.tracks.filter((t) => !deleteSet.has(t.id));
+      setTracks(remainingTracks);
+
+      // Remove from queues and keep queue indices valid
+      setQueues((prev) =>
+        prev.map((q) => {
+          const nextIds = q.trackIds.filter((id) => !deleteSet.has(id));
+          const nextIdx = Math.max(0, Math.min(q.currentIndex, nextIds.length - 1));
+          return { ...q, trackIds: nextIds, currentIndex: nextIdx };
+        })
+      );
+
+      // Remove from playlists (drop empty auto-audiobook series playlists automatically)
+      setPlaylists((prev) =>
+        prev
+          .map((pl) => ({
+            ...pl,
+            trackIds: pl.trackIds.filter((id) => !deleteSet.has(id)),
+          }))
+          .filter((pl) => !(pl.isAutoAudiobook && pl.trackIds.length === 0))
+      );
+
+      // Clean saved resume positions
+      const nextPositions = { ...positionsRef.current };
+      for (const t of removedTracks) {
+        delete nextPositions[t.id];
+        if (t.fingerprint) delete nextPositions[t.fingerprint];
+        const loose = getLooseFingerprintFromFingerprint(t.fingerprint);
+        if (loose) delete nextPositions[loose];
+      }
+      positionsRef.current = nextPositions;
+      setSavedPositions(nextPositions);
+      persistPositions(nextPositions);
+
+      // Clear background layer if deleted
+      if (bgTrackId && deleteSet.has(bgTrackId)) {
+        audioEngine.stopBackground();
+        setBgPlaying(false);
+        setBgTrackId(null);
+      }
+
+      // Close artwork inspection if inspecting deleted track
+      if (inspectingTrackId && deleteSet.has(inspectingTrackId)) {
+        setInspectingTrackId(null);
+      }
+
+      // Stop / switch main player if the active track was deleted
+      if (stateRef.current.currentTrackId && deleteSet.has(stateRef.current.currentTrackId)) {
+        audioEngine.stop();
+        setIsPlaying(false);
+        const nextVisible = remainingTracks.find((t) => !t.isCloaked) ?? null;
+        setCurrentTrackId(nextVisible?.id ?? null);
+        if (nextVisible) {
+          const resumeAt = getSavedTrackPosition(nextPositions, nextVisible);
+          setCurrentTime(resumeAt);
+          void audioEngine.loadTrack(nextVisible, resumeAt, false);
+        } else {
+          setCurrentTime(0);
+        }
+      }
+
+      void deleteTracksFromStorage(trackIds);
+    },
+    [bgTrackId, inspectingTrackId]
+  );
+
+  const handlePlayTrackFromQueue = (idx: number) => {
+    const queue = queues.find((q) => q.id === activeQueueId);
+    if (!queue) return;
+    const trackId = queue.trackIds[idx];
+    if (trackId) {
+      playTrackById(trackId, queue.id, idx);
+    }
+  };
+
+  const handlePlayTrackDirect = (trackId: string) => {
+    const queue = queues.find((q) => q.id === activeQueueId);
+    if (!queue) {
+      playTrackById(trackId);
+      return;
+    }
+    const existingIdx = queue.trackIds.indexOf(trackId);
+    if (existingIdx !== -1) {
+      playTrackById(trackId, queue.id, existingIdx);
+    } else {
+      const nextTrackIds = [...queue.trackIds, trackId];
+      const newIdx = nextTrackIds.length - 1;
+      setQueues((prev) =>
+        prev.map((q) =>
+          q.id === activeQueueId ? { ...q, trackIds: nextTrackIds, currentIndex: newIdx } : q
+        )
+      );
+      playTrackById(trackId);
+    }
+  };
+
+  const handlePlayTrackList = (trackIds: string[]) => {
+    if (trackIds.length === 0) return;
+    setQueues((prev) =>
+      prev.map((q) =>
+        q.id === activeQueueId ? { ...q, trackIds: [...trackIds], currentIndex: 0 } : q
       )
     );
-    showToast(`Renamed to "${clean}"`);
+    setActiveTab('queue');
+    playTrackById(trackIds[0], activeQueueId, 0);
   };
 
-  const handleDeleteFile = async (entry: DeviceFileEntry) => {
-    let deletedFromPhone = false;
-    if (entry.handle && entry.parentHandle) {
-      deletedFromPhone = await deleteEntryFromHandle(entry);
-    } else if (entry.nativePath && isNativeAndroidStorageAvailable()) {
-      deletedFromPhone = await deleteNativeFile(entry.nativePath);
-    }
-    setEntries((prev) => prev.filter((e) => e.id !== entry.id));
-    purgeDeletedIds([entry.id]);
-    setReconciledDeletionsCount((c) => c + 1);
-    if (deletedFromPhone) {
-      await syncLiveDirectory();
-      showToast(`THE RECONING OF ALL THINGS: deleted "${entry.name}" from phone & player`);
-    } else {
-      showToast(`Deleted "${entry.name}" from player`);
-    }
+  const handleAddToQueue = (trackId: string) => {
+    setQueues((prev) =>
+      prev.map((q) =>
+        q.id === activeQueueId ? { ...q, trackIds: [...q.trackIds, trackId] } : q
+      )
+    );
   };
 
-  // Universe AI Image Handlers
-  const handleGenerateUniverseAiImage = async (
-    themeId: PdfThemeId,
-    customPrompt?: string
-  ) => {
-    const preset = PDF_THEME_PRESETS[themeId];
-    setGeneratingThemeId(themeId);
-    setAiError(null);
-    try {
-      const res = await fetch('/api/universe-image', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          themeId,
-          label: preset.label,
-          prompt: customPrompt || preset.aiPrompt,
-          aspectRatio: '16:9',
-        }),
-      });
-      const data = (await res.json()) as { imageDataUrl?: string; error?: string };
-      if (!res.ok || !data.imageDataUrl) {
-        throw new Error(data.error || `Server error (${res.status})`);
-      }
-      const next = await saveUniverseImage(themeId, data.imageDataUrl);
-      setUniverseImages(next);
-      showToast(`Generated ${preset.label} AI backdrop`);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Unable to generate AI universe image.';
-      setAiError(msg);
-      showToast(msg);
-    } finally {
-      setGeneratingThemeId(null);
-    }
+  const handleRemoveFromQueue = (idx: number) => {
+    setQueues((prev) =>
+      prev.map((q) => {
+        if (q.id !== activeQueueId) return q;
+        const nextIds = q.trackIds.filter((_, i) => i !== idx);
+        const nextIndex = Math.max(0, Math.min(q.currentIndex, nextIds.length - 1));
+        return { ...q, trackIds: nextIds, currentIndex: nextIndex };
+      })
+    );
   };
 
-  const handleClearUniverseAiImage = (themeId: string) => {
-    void deleteUniverseImage(themeId).then((next) => {
-      setUniverseImages(next);
-      showToast('Restored procedural universe backdrop');
-    });
+  const handleMoveQueueItem = (idx: number, dir: -1 | 1) => {
+    setQueues((prev) =>
+      prev.map((q) => {
+        if (q.id !== activeQueueId) return q;
+        const targetIdx = idx + dir;
+        if (targetIdx < 0 || targetIdx >= q.trackIds.length) return q;
+        const nextIds = [...q.trackIds];
+        [nextIds[idx], nextIds[targetIdx]] = [nextIds[targetIdx], nextIds[idx]];
+        let nextCurrent = q.currentIndex;
+        if (q.currentIndex === idx) nextCurrent = targetIdx;
+        else if (q.currentIndex === targetIdx) nextCurrent = idx;
+        return { ...q, trackIds: nextIds, currentIndex: nextCurrent };
+      })
+    );
   };
 
-  const currentAudioMeta = currentTrackId ? trackMetaMap[currentTrackId] : null;
+  const handleShuffleQueue = () => {
+    setQueues((prev) =>
+      prev.map((q) => {
+        if (q.id !== activeQueueId || q.trackIds.length < 2) return q;
+        const shuffled = [...q.trackIds];
+        for (let i = shuffled.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+        }
+        return { ...q, trackIds: shuffled, currentIndex: 0 };
+      })
+    );
+  };
 
-  const navItems: { id: MainWorkspace; label: string; icon: React.ReactNode }[] = [
-    { id: 'audio', label: 'Audio', icon: <Music className="h-5 w-5" /> },
-    { id: 'pdf', label: 'PDFs', icon: <FileText className="h-5 w-5" /> },
-    { id: 'files', label: 'Files', icon: <HardDrive className="h-5 w-5" /> },
-    { id: 'wallpapers', label: 'Wallpapers', icon: <Wallpaper className="h-5 w-5" /> },
-  ];
+  const handleClearQueue = () => {
+    setQueues((prev) =>
+      prev.map((q) => (q.id === activeQueueId ? { ...q, trackIds: [], currentIndex: 0 } : q))
+    );
+  };
 
-  const isWallpaperVisible =
-    Boolean(activeWallpaper) &&
-    wallpaperConfig.scope !== 'off' &&
-    (wallpaperConfig.scope === 'global' ||
-      (wallpaperConfig.scope === 'audio' && workspace === 'audio') ||
-      (wallpaperConfig.scope === 'pdf' && workspace === 'pdf'));
+  const handleToggleFavorite = (trackId: string) => {
+    setTracks((prev) =>
+      prev.map((t) => {
+        if (t.id !== trackId) return t;
+        const updated = { ...t, isFavorite: !t.isFavorite };
+        void updateStoredTrackMetadata(updated);
+        return updated;
+      })
+    );
+  };
 
-  const visibleWallpaperPalette = isWallpaperVisible ? wallpaperPalette : null;
+  const handleCreatePlaylist = (name: string, initialTrackIds: string[] = []): string => {
+    const id = `pl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const newPl: Playlist = {
+      id,
+      name,
+      description: 'Custom Bill’s Cave playlist',
+      trackIds: [...initialTrackIds],
+    };
+    setPlaylists((prev) => [newPl, ...prev]);
+    return id;
+  };
+
+  const handleAddToPlaylist = (playlistId: string, trackId: string) => {
+    setPlaylists((prev) =>
+      prev.map((pl) =>
+        pl.id === playlistId && !pl.trackIds.includes(trackId)
+          ? { ...pl, trackIds: [...pl.trackIds, trackId] }
+          : pl
+      )
+    );
+  };
+
+  const handleAddManyToPlaylist = (playlistId: string, trackIds: string[]) => {
+    if (trackIds.length === 0) return;
+    setPlaylists((prev) =>
+      prev.map((pl) => {
+        if (pl.id !== playlistId) return pl;
+        const missing = trackIds.filter((id) => !pl.trackIds.includes(id));
+        return missing.length > 0 ? { ...pl, trackIds: [...pl.trackIds, ...missing] } : pl;
+      })
+    );
+  };
+
+  const handleRemoveFromPlaylist = (playlistId: string, trackId: string) => {
+    setPlaylists((prev) =>
+      prev.map((pl) =>
+        pl.id === playlistId
+          ? { ...pl, trackIds: pl.trackIds.filter((id) => id !== trackId) }
+          : pl
+      )
+    );
+  };
+
+  const handleDeletePlaylist = (playlistId: string) => {
+    setPlaylists((prev) => prev.filter((pl) => pl.id !== playlistId));
+  };
+
+  const handleSortPlaylistNumerically = (playlistId: string) => {
+    const trackMap = new Map(tracks.map((t) => [t.id, t]));
+    setPlaylists((prev) =>
+      prev.map((pl) => {
+        if (pl.id !== playlistId) return pl;
+        const sortedIds = [...pl.trackIds].sort((idA, idB) => {
+          const ta = trackMap.get(idA);
+          const tb = trackMap.get(idB);
+          if (!ta || !tb) return 0;
+          return compareTracksNumerically(ta, tb);
+        });
+        return { ...pl, trackIds: sortedIds };
+      })
+    );
+  };
+
+  const hudBg = `rgba(10, 12, 17, ${appearance.panelOpacity / 100})`;
 
   return (
-    <div className="relative flex h-dvh w-full overflow-hidden bg-[#09090b] text-zinc-100">
-      {/* 4K GIF / Photo Wallpaper Layer */}
-      <WallpaperLayer
-        wallpaper={activeWallpaper}
-        config={wallpaperConfig}
-        activeWorkspace={workspace}
+    <div
+      className="h-screen w-screen bg-[#08090c] flex items-center justify-center overflow-hidden select-none"
+      onDragOver={(e) => {
+        e.preventDefault();
+        setIsDraggingAudio(true);
+      }}
+      onDragLeave={(e) => {
+        if (e.currentTarget === e.target) setIsDraggingAudio(false);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        setIsDraggingAudio(false);
+        if (e.dataTransfer.files?.length) {
+          void handleImportAudioFiles(e.dataTransfer.files, false);
+        }
+      }}
+    >
+      {/* 16:9 Full HD (1920x1080) PC Stage / Full-Screen Mobile Stage */}
+      <div className="relative w-full h-full md:w-[min(100vw,calc(100vh*16/9),1920px)] md:h-[min(100vh,calc(100vw*9/16),1080px)] flex flex-col justify-between overflow-hidden bg-[#08090c] md:shadow-2xl">
+      {/* Hidden Audio File Inputs (public + direct-to-cloak) */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="audio/*,audio/mp4,.mp3,.m4a,.m4b,.mp4,.flac,.ogg,.opus,.wav,.aac,.wma,.aiff,.caf,.webm,.3gp"
+        multiple
+        className="hidden"
+        onChange={(e) => {
+          const picked = e.target.files ? Array.from(e.target.files) : [];
+          e.target.value = '';
+          if (picked.length) {
+            void handleImportAudioFiles(picked, false);
+          }
+        }}
+      />
+      <input
+        ref={cloakFileInputRef}
+        type="file"
+        accept="audio/*,audio/mp4,.mp3,.m4a,.m4b,.mp4,.flac,.ogg,.opus,.wav,.aac,.wma,.aiff,.caf,.webm,.3gp"
+        multiple
+        className="hidden"
+        onChange={(e) => {
+          const picked = e.target.files ? Array.from(e.target.files) : [];
+          e.target.value = '';
+          if (picked.length) {
+            void handleImportAudioFiles(picked, true, false);
+          }
+        }}
+      />
+      <input
+        ref={bgFileInputRef}
+        type="file"
+        accept="audio/*,audio/mp4,.mp3,.m4a,.m4b,.mp4,.flac,.ogg,.opus,.wav,.aac,.wma,.aiff,.caf,.webm,.3gp"
+        multiple
+        className="hidden"
+        onChange={(e) => {
+          const picked = e.target.files ? Array.from(e.target.files) : [];
+          e.target.value = '';
+          if (picked.length) {
+            void handleImportAudioFiles(picked, false, true);
+          }
+        }}
+      />
+      <input
+        ref={playlistFileInputRef}
+        type="file"
+        accept="audio/*,audio/mp4,.mp3,.m4a,.m4b,.mp4,.flac,.ogg,.opus,.wav,.aac,.wma,.aiff,.caf,.webm,.3gp"
+        multiple
+        className="hidden"
+        onChange={(e) => {
+          const picked = e.target.files ? Array.from(e.target.files) : [];
+          const targetId = targetPlaylistIdRef.current ?? undefined;
+          targetPlaylistIdRef.current = null;
+          e.target.value = '';
+          if (picked.length) {
+            void handleImportAudioFiles(picked, false, false, targetId);
+          }
+        }}
       />
 
-      {/* Desktop Side Navigation Rail */}
-      <aside
-        className={`relative z-20 hidden w-60 shrink-0 flex-col justify-between border-r border-zinc-800/70 p-4 transition-colors duration-300 lg:flex ${
-          visibleWallpaperPalette ? '' : isWallpaperVisible ? 'bg-black/65' : 'bg-[#09090b]'
-        }`}
-        style={
-          visibleWallpaperPalette
-            ? {
-                backgroundColor: visibleWallpaperPalette.navBg,
-                borderColor: visibleWallpaperPalette.subtleBorder,
-              }
-            : undefined
+      {/* FULL-BLEED BACKGROUND WALLPAPER (16:9 Stage) */}
+      <div className="absolute inset-0 z-0 pointer-events-none overflow-hidden bg-[#08090c]">
+        <img
+          src={activeWallpaper.url}
+          alt={activeWallpaper.name}
+          referrerPolicy="no-referrer"
+          style={{
+            filter: appearance.blur > 0 ? `blur(${appearance.blur}px)` : undefined,
+            transform: appearance.blur > 0 ? 'scale(1.04)' : 'scale(1)',
+          }}
+          className="w-full h-full object-cover transition-transform duration-500"
+        />
+        <div
+          style={{
+            opacity: (zenMode ? Math.max(8, appearance.dimmer - 8) : appearance.dimmer) / 100,
+          }}
+          className="absolute inset-0 bg-[#07080c] transition-opacity duration-300"
+        />
+      </div>
+
+      {/* SLIM TOP BAR: Brand Name + Settings Icon */}
+      <TopFeatureBar
+        isFeaturesOpen={!zenMode && activeTab === 'features'}
+        hasActiveFeatureHighlight={
+          sleepRemaining !== null || eqSettings.caveReverb || bgPlaying || visualizerMode !== 'off'
         }
-      >
-        <div className="space-y-6">
-          <div className="px-2 pt-1">
-            <span className="font-display text-xl font-bold tracking-tight text-white">
-              Symphony No. 9
-            </span>
-          </div>
+        onToggleFeaturesWindow={() => {
+          if (!zenMode && activeTab === 'features') {
+            setZenMode(true);
+          } else {
+            setActiveTab('features');
+            setActiveFeatureSection('all');
+            setZenMode(false);
+          }
+        }}
+        panelOpacity={appearance.panelOpacity}
+      />
 
-          <nav className="space-y-1">
-            {navItems.map((item) => {
-              const active = workspace === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setWorkspace(item.id)}
-                  className={`flex min-h-[46px] w-full items-center gap-3 rounded-xl px-3.5 text-sm font-medium transition-colors ${
-                    active
-                      ? visibleWallpaperPalette
-                        ? 'text-white'
-                        : 'bg-violet-600/20 text-white'
-                      : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100'
-                  }`}
-                  style={
-                    active && visibleWallpaperPalette
-                      ? { backgroundColor: visibleWallpaperPalette.accentSoftBg }
-                      : undefined
-                  }
-                >
-                  <span
-                    className={active && !visibleWallpaperPalette ? 'text-violet-400' : ''}
-                    style={
-                      active && visibleWallpaperPalette
-                        ? { color: visibleWallpaperPalette.accentLight }
-                        : undefined
-                    }
-                  >
-                    {item.icon}
-                  </span>
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
-          </nav>
-        </div>
+      {/* TOP LIBRARY & FEATURES WINDOW TABS (ABOVE) */}
+      <MusicoletNavTabs
+        activeTab={activeTab}
+        isOpen={!zenMode}
+        onSelectTab={(tab) => {
+          setActiveTab(tab);
+          if (tab === 'features') {
+            setActiveFeatureSection('all');
+          }
+        }}
+        onToggleOpen={() => setZenMode((prev) => !prev)}
+        panelOpacity={appearance.panelOpacity}
+      />
 
-        <div className="space-y-2 border-t border-zinc-800/80 pt-4">
-          {needsReconnect && rootHandle && (
-            <button
-              type="button"
-              onClick={() => void handleReconnectSavedFolder()}
-              className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-amber-300 px-3 text-xs font-semibold text-zinc-950 hover:bg-amber-200"
-            >
-              <FolderOpen className="h-4 w-4" />
-              <span>Reconnect "{rootHandle.name}"</span>
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={handleOpenGestureSecurity}
-            className="flex min-h-[44px] w-full items-center justify-between rounded-xl border border-zinc-800 bg-zinc-950 px-3 text-xs font-medium text-zinc-200 hover:bg-zinc-900"
-          >
-            <span className="flex items-center gap-2">
-              {isGestureLockActive && !isSecurityUnlocked ? (
-                <Lock className="h-4 w-4 text-amber-300" />
-              ) : (
-                <ShieldCheck className="h-4 w-4 text-emerald-400" />
-              )}
-              <span>Gesture Security</span>
-            </span>
-            <span className="font-mono text-[11px] text-amber-300">
-              {isGestureLockActive ? (isSecurityUnlocked ? 'Unlocked' : 'Locked') : 'Off'}
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleExportStandaloneHtml()}
-            className="flex min-h-[44px] w-full items-center justify-between rounded-xl border border-cyan-500/30 bg-cyan-950/20 px-3 text-xs font-medium text-cyan-200 hover:bg-cyan-950/35"
-          >
-            <span className="flex items-center gap-2">
-              <FileCode2 className="h-4 w-4 text-cyan-300" />
-              <span>Export Standalone HTML</span>
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setPermissionsOpen(true)}
-            className="flex min-h-[44px] w-full items-center justify-between rounded-xl border border-zinc-800 bg-zinc-950 px-3 text-xs font-medium text-zinc-200 hover:bg-zinc-900"
-          >
-            <span className="flex items-center gap-2">
-              <ShieldCheck className="h-4 w-4 text-amber-300" />
-              <span>Storage & Permissions</span>
-            </span>
-            <span className="font-mono text-[11px] text-zinc-400">{entries.length}</span>
-          </button>
-          <PWAInstallButton variant="compact" />
-        </div>
-      </aside>
-
-      {/* Main Content Area */}
-      <main className="relative z-10 flex min-w-0 flex-1 flex-col overflow-hidden">
-        {/* Reconnect Banner after Page Reload if FileSystemHandle needs user gesture */}
-        {needsReconnect && rootHandle && (
-          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-amber-500/30 bg-amber-950/50 px-4 py-2 backdrop-blur-md lg:hidden">
-            <p className="truncate text-xs text-amber-200">
-              Tap to resume real-time access to "{rootHandle.name}"
-            </p>
-            <button
-              type="button"
-              onClick={() => void handleReconnectSavedFolder()}
-              className="min-h-[36px] shrink-0 rounded-lg bg-amber-300 px-3 text-xs font-semibold text-zinc-950"
-            >
-              Reconnect
-            </button>
-          </div>
-        )}
-
-        <div className="min-h-0 flex-1 overflow-hidden">
-          {workspace === 'audio' && (
-            <AudioWorkspace
-              audioEntries={audioEntries}
-              folders={folders}
-              trackMetaMap={trackMetaMap}
-              playlists={playlists}
-              queueIds={queueIds}
-              currentTrackId={currentTrackId}
-              isPlaying={isPlaying}
-              currentTime={currentTime}
-              duration={duration}
-              shuffle={shuffle}
-              repeatMode={repeatMode}
-              volume={volume}
-              hasLiveFolder={Boolean(rootHandle) || nativeStorageConnected}
-              wallpaperActive={isWallpaperVisible}
-              wallpaperPalette={visibleWallpaperPalette}
-              onOpenPermissions={() => setPermissionsOpen(true)}
-              onScanPhoneSongs={handleScanPhoneSongs}
-              onScanFallbackDirectory={handlePickFallbackDirectory}
-              scanningPhone={syncing}
-              onRescanOriginalMetadata={handleRescanOriginalArtAndDates}
-              onPlayTrack={(id, listIds, options) => void playTrackById(id, listIds, options)}
-              onTogglePlayPause={handleTogglePlayPause}
-              onPrevTrack={handlePrevTrack}
-              onNextTrack={handleNextTrack}
-              onSeek={handleSeek}
-              audiobookSpeed={audiobookSpeed}
-              onChangeAudiobookSpeed={handleChangeAudiobookSpeed}
-              onResetAudiobookProgress={(id) => void handleResetAudiobookProgress(id)}
-              onAddAudiobookBookmark={(id, sec, label) =>
-                void handleAddAudiobookBookmark(id, sec, label)
-              }
-              onDeleteAudiobookBookmark={(id, bId) =>
-                void handleDeleteAudiobookBookmark(id, bId)
-              }
-              onUploadAudioFiles={handleUploadAudioFromWorkspace}
-              onToggleShuffle={() => setShuffle((s) => !s)}
-              onCycleRepeat={() =>
-                setRepeatMode((m) => (m === 'off' ? 'all' : m === 'all' ? 'one' : 'off'))
-              }
-              onChangeVolume={handleVolumeChange}
-              onToggleFavorite={(id) => void handleToggleFavorite(id)}
-              onAddToQueue={(id, playNext) => {
-                setQueueIds((prev) => {
-                  const filtered = prev.filter((x) => x !== id);
-                  if (playNext && currentTrackId) {
-                    const idx = filtered.indexOf(currentTrackId);
-                    if (idx >= 0) {
-                      const copy = [...filtered];
-                      copy.splice(idx + 1, 0, id);
-                      return copy;
-                    }
-                  }
-                  return [...filtered, id];
-                });
-                showToast(playNext ? 'Queued to play next' : 'Added to queue');
-              }}
-              onRemoveFromQueue={(idx) =>
-                setQueueIds((prev) => prev.filter((_, i) => i !== idx))
-              }
-              onMoveQueueItem={(from, to) =>
-                setQueueIds((prev) => {
-                  const copy = [...prev];
-                  const [item] = copy.splice(from, 1);
-                  copy.splice(to, 0, item);
-                  return copy;
-                })
-              }
-              onClearQueue={() => setQueueIds([])}
-              onOpenArtworkEditor={(entry) => setArtworkEntry(entry)}
-              onCreatePlaylist={(name) => {
-                const pl: UserPlaylist = {
-                  id: `pl:${Date.now()}`,
-                  name,
-                  trackIds: [],
-                  createdAt: Date.now(),
-                };
-                void savePlaylist(pl);
-                setPlaylists((prev) => [...prev, pl]);
-              }}
-              onAddTrackToPlaylist={(playlistId, trackId) => {
-                setPlaylists((prev) =>
-                  prev.map((pl) => {
-                    if (pl.id !== playlistId || pl.trackIds.includes(trackId)) return pl;
-                    const updated = { ...pl, trackIds: [...pl.trackIds, trackId] };
-                    void savePlaylist(updated);
-                    return updated;
-                  })
-                );
-                showToast('Added to playlist');
-              }}
-              onRemoveTrackFromPlaylist={(playlistId, trackId) => {
-                setPlaylists((prev) =>
-                  prev.map((pl) => {
-                    if (pl.id !== playlistId) return pl;
-                    const updated = {
-                      ...pl,
-                      trackIds: pl.trackIds.filter((id) => id !== trackId),
-                    };
-                    void savePlaylist(updated);
-                    return updated;
-                  })
-                );
-              }}
-              onDeletePlaylist={(id) => {
-                void dbDeletePlaylist(id);
-                setPlaylists((prev) => prev.filter((p) => p.id !== id));
-              }}
-              onSaveSmartPlaylists={(items) => {
-                if (items.length === 0) return;
-                setPlaylists((prev) => {
-                  const next = [...prev];
-                  for (const item of items) {
-                    const existingIdx = next.findIndex(
-                      (p) =>
-                        p.isSmart &&
-                        p.smartRule?.groupBy === item.smartRule.groupBy &&
-                        p.smartRule?.value.toLowerCase() === item.smartRule.value.toLowerCase()
-                    );
-                    if (existingIdx >= 0) {
-                      const updated: UserPlaylist = {
-                        ...next[existingIdx],
-                        name: item.name,
-                        trackIds: item.trackIds,
-                        smartRule: item.smartRule,
-                      };
-                      next[existingIdx] = updated;
-                      void savePlaylist(updated);
-                    } else {
-                      const created: UserPlaylist = {
-                        id: `smart:${item.smartRule.groupBy}:${Date.now()}:${Math.random()
-                          .toString(36)
-                          .slice(2, 6)}`,
-                        name: item.name,
-                        trackIds: item.trackIds,
-                        createdAt: Date.now(),
-                        isSmart: true,
-                        smartRule: item.smartRule,
-                      };
-                      next.push(created);
-                      void savePlaylist(created);
-                    }
-                  }
-                  return next;
-                });
-                showToast(
-                  items.length === 1
-                    ? `Saved Smart Playlist "${items[0].name}"`
-                    : `Generated ${items.length} Smart Playlists`
-                );
-              }}
-              videoEntries={videoEntries}
-              subtitleEntries={subtitleEntries}
-              pdfEntries={pdfEntries}
-              savedLinks={savedLinks}
-              onOpenWorkspace={(ws) => setWorkspace(ws)}
-              onSaveLink={(item) => {
-                setSavedLinks((prev) => {
-                  const exists = prev.some((l) => l.id === item.id);
-                  const next = exists
-                    ? prev.map((l) => (l.id === item.id ? item : l))
-                    : [item, ...prev];
-                  void saveSavedLinks(next);
-                  return next;
-                });
-                showToast(`Saved link "${item.title}"`);
-              }}
-              onDeleteLink={(id) => {
-                setSavedLinks((prev) => {
-                  const next = prev.filter((l) => l.id !== id);
-                  void saveSavedLinks(next);
-                  return next;
-                });
-                showToast('Removed link');
-              }}
-              onOpenPdf={handleRequestOpenPdf}
-              onPauseAudio={() => {
-                if (audioRef.current && !audioRef.current.paused) {
-                  audioRef.current.pause();
-                }
-              }}
-              sleepTimerRemainingSec={sleepTimerRemainingSec}
-              onStartSleepTimer={handleStartSleepTimer}
-              onExtendSleepTimer={handleExtendSleepTimer}
-              onCancelSleepTimer={handleCancelSleepTimer}
-              onClearRecentlyPlayed={() => {
-                const updatedEntries: StoredTrackRecord[] = [];
-                setTrackRecords((prev) => {
-                  const next = { ...prev };
-                  for (const [id, rec] of Object.entries(prev)) {
-                    if (rec.lastPlayedAt > 0) {
-                      const cleared = { ...rec, lastPlayedAt: 0 };
-                      next[id] = cleared;
-                      updatedEntries.push(cleared);
-                    }
-                  }
-                  return next;
-                });
-                for (const rec of updatedEntries) {
-                  void saveTrackRecord(rec);
-                }
-                showToast('Cleared recently played history');
-              }}
-              onDeleteFile={handleDeleteFile}
-              gestureLockEnabled={isGestureLockActive}
-              onOpenGestureSecurity={handleOpenGestureSecurity}
-              onExportStandaloneHtml={() => void handleExportStandaloneHtml()}
-            />
-          )}
-
-          {workspace === 'pdf' && (
-            <PdfWorkspace
-              pdfEntries={pdfEntries}
-              pdfStates={pdfStates}
-              activeTheme={activePdfTheme}
-              universeImages={universeImages}
-              generatingThemeId={generatingThemeId}
-              aiError={aiError}
-              savedLinks={savedLinks}
-              voiceReaders={allVoiceReaders}
-              activeVoiceReaderId={activeVoiceReaderId}
-              ttsServerUrl={ttsServerUrl}
-              onSaveTtsServerUrl={(url) => {
-                setTtsServerUrl(url);
-                void saveTtsServerUrl(url);
-                showToast(url ? 'Saved Cloud TTS Server URL' : 'Restored default Cloud TTS Server');
-              }}
-              onChangeTheme={(theme) => {
-                setActivePdfTheme(theme);
-                setAiError(null);
-                void saveActivePdfTheme(theme);
-              }}
-              onGenerateAiImage={handleGenerateUniverseAiImage}
-              onClearAiImage={handleClearUniverseAiImage}
-              onOpenPdf={handleRequestOpenPdf}
-              onToggleStar={(id) => {
-                const targetEntry = pdfEntries.find((e) => e.id === id);
-                setPdfStates((prev) => {
-                  const curr = prev[id];
-                  const next: PdfDocState = {
-                    ...curr,
-                    id,
-                    starred: !(curr?.starred || false),
-                    lastOpenedAt: curr?.lastOpenedAt || 0,
-                    addedAt: curr?.addedAt || targetEntry?.lastModified || Date.now(),
-                    currentPage: curr?.currentPage || 1,
-                    totalPages: curr?.totalPages || 0,
-                    zoom: curr?.zoom || 1,
-                  };
-                  void savePdfState(next);
-                  return { ...prev, [id]: next };
-                });
-              }}
-              onSavePdfMetadata={(id, updates) => {
-                const targetEntry = pdfEntries.find((e) => e.id === id);
-                setPdfStates((prev) => {
-                  const curr = prev[id] || {
-                    id,
-                    starred: false,
-                    lastOpenedAt: 0,
-                    addedAt: targetEntry?.lastModified || Date.now(),
-                    currentPage: 1,
-                    totalPages: 0,
-                    zoom: 1,
-                  };
-                  const next: PdfDocState = {
-                    ...curr,
-                    author: updates.author,
-                    year: updates.year,
-                    tags: updates.tags,
-                    summaryNotes: updates.summaryNotes,
-                    addedAt: curr.addedAt || targetEntry?.lastModified || Date.now(),
-                  };
-                  void savePdfState(next);
-                  return { ...prev, [id]: next };
-                });
-                showToast('Saved PDF metadata & tags');
-              }}
-              onSaveLink={(item) => {
-                setSavedLinks((prev) => {
-                  const exists = prev.some((l) => l.id === item.id);
-                  const next = exists
-                    ? prev.map((l) => (l.id === item.id ? item : l))
-                    : [item, ...prev];
-                  void saveSavedLinks(next);
-                  return next;
-                });
-                showToast(`Saved link "${item.title}"`);
-              }}
-              onDeleteLink={(id) => {
-                setSavedLinks((prev) => {
-                  const next = prev.filter((l) => l.id !== id);
-                  void saveSavedLinks(next);
-                  return next;
-                });
-                showToast('Removed link');
-              }}
-              onSelectVoiceReader={(id) => {
-                setActiveVoiceReaderId(id);
-                void saveActiveVoiceReaderId(id);
-              }}
-              onSaveCustomVoiceReader={(reader) => {
-                setCustomVoiceReaders((prev) => {
-                  const next = [reader, ...prev.filter((r) => r.id !== reader.id)];
-                  void saveCustomVoiceReaders(next);
-                  return next;
-                });
-                showToast(`Saved AI voice reader "${reader.name}"`);
-              }}
-              onDeleteCustomVoiceReader={(id) => {
-                setCustomVoiceReaders((prev) => {
-                  const next = prev.filter((r) => r.id !== id);
-                  void saveCustomVoiceReaders(next);
-                  return next;
-                });
-                if (activeVoiceReaderId === id) {
-                  setActiveVoiceReaderId('builtin:kore-audiobook');
-                  void saveActiveVoiceReaderId('builtin:kore-audiobook');
-                }
-              }}
-              onImportPdfFiles={handlePickMultipleFiles}
-              onOpenPermissions={() => setPermissionsOpen(true)}
-              onDeleteFile={handleDeleteFile}
-              wallpaperActive={isWallpaperVisible}
-              gestureLockEnabled={isGestureLockActive}
-              lockPdfReader={gestureLockSettings.lockPdfReader}
-              isSecurityUnlocked={isSecurityUnlocked}
-              onOpenSecuritySettings={handleOpenGestureSecurity}
-              onLockNow={lockSecurityNow}
-            />
-          )}
-
-          {workspace === 'files' && (
-            <FilesWorkspace
-              allEntries={entries}
-              folders={folders}
-              trackMetaMap={trackMetaMap}
-              pdfStates={pdfStates}
-              hasLiveFolder={Boolean(rootHandle)}
-              linkedFolderName={rootHandle?.name || null}
-              realTimeSyncEnabled={permissions.realTimeSyncEnabled}
-              syncing={syncing}
-              onOpenPermissions={() => setPermissionsOpen(true)}
-              onManualSync={() => syncLiveDirectory()}
-              onCreateFolder={handleCreateFolder}
-              onUploadToFolder={handleUploadToFolder}
-              onRenameFile={handleRenameFile}
-              onDeleteFile={handleDeleteFile}
-              onOpenAudio={(entry) => {
-                setWorkspace('audio');
-                void playTrackById(
-                  entry.id,
-                  audioEntries.map((e) => e.id)
-                );
-              }}
-              onOpenPdf={handleRequestOpenPdf}
-              onSetAsWallpaper={async (entry) => {
-                const file = await resolveEntryFile(entry);
-                if (file) {
-                  await handleAddWallpaperFile(file);
-                  setWorkspace('wallpapers');
-                }
-              }}
-              onAssignImageToTrack={(imgEntry) => setAssignImageEntry(imgEntry)}
-              wallpaperActive={isWallpaperVisible}
-              wallpaperPalette={visibleWallpaperPalette}
-              gestureLockEnabled={isGestureLockActive}
-              lockSensitiveFolders={gestureLockSettings.lockSensitiveFolders}
-              lockedFolderPaths={gestureLockSettings.lockedFolderPaths}
-              isSecurityUnlocked={isSecurityUnlocked}
-              onRequestUnlockFolder={(folderPath, onUnlocked) =>
-                requestSecurityUnlock(
-                  'Sensitive Folder Locked',
-                  `Draw your finger gesture to access "${folderPath}"`,
-                  onUnlocked
-                )
-              }
-              onToggleFolderSensitive={handleToggleFolderLock}
-              onOpenSecuritySettings={handleOpenGestureSecurity}
-              onLockNow={lockSecurityNow}
-            />
-          )}
-
-          {workspace === 'wallpapers' && (
-            <WallpaperStudio
-              wallpapers={wallpapers}
-              config={wallpaperConfig}
-              deviceMediaFiles={entries}
-              onAddWallpaperFile={handleAddWallpaperFile}
-              onUpdateConfig={handleUpdateWallpaperConfig}
-              onDeleteWallpaper={handleDeleteWallpaper}
-            />
-          )}
-        </div>
-
-        {/* Compact Mini-Player when outside Audio workspace or browsing */}
-        {currentAudioMeta && workspace !== 'audio' && (
+      {/* UNIFIED POPUP WINDOW FOR QUEUE / TRACKS / ALBUMS / ARTISTS / PLAYLISTS / FEATURES */}
+      {!zenMode && (
+        <div
+          className="absolute inset-0 z-40 flex items-start justify-center pt-22 px-3 sm:px-5 bg-black/45 backdrop-blur-xs"
+          onClick={() => setZenMode(true)}
+        >
           <div
-            className={`relative z-20 flex h-14 shrink-0 items-center justify-between gap-3 border-t border-zinc-800/80 px-4 transition-colors duration-200 ${
-              visibleWallpaperPalette ? '' : isWallpaperVisible ? 'bg-black/75' : 'bg-[#121216]'
-            }`}
-            style={
-              visibleWallpaperPalette
-                ? {
-                    backgroundColor: visibleWallpaperPalette.miniBg,
-                    borderColor: visibleWallpaperPalette.subtleBorder,
-                    color: visibleWallpaperPalette.text,
-                  }
-                : undefined
-            }
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${activeTab} window`}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg md:max-w-3xl xl:max-w-4xl rounded-2xl bg-[#0B0D12]/94 border border-white/[0.12] backdrop-blur-xl shadow-2xl overflow-hidden flex flex-col max-h-[72vh]"
           >
-            <button
-              type="button"
-              onClick={() => setWorkspace('audio')}
-              className="flex min-w-0 flex-1 items-center gap-3 text-left"
-            >
-              <div className="h-10 w-10 shrink-0 overflow-hidden rounded-lg bg-zinc-900 flex items-center justify-center">
-                {currentAudioMeta.coverUrl ? (
-                  <img
-                    src={currentAudioMeta.coverUrl}
-                    alt={currentAudioMeta.title}
-                    referrerPolicy="no-referrer"
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  <Music className="h-4 w-4 text-zinc-500" />
-                )}
-              </div>
-              <div className="min-w-0 flex-1">
-                <p
-                  className="truncate text-xs font-semibold"
-                  style={{ color: visibleWallpaperPalette ? visibleWallpaperPalette.text : '#ffffff' }}
-                >
-                  {currentAudioMeta.title}
-                </p>
-                <p
-                  className="truncate text-[11px]"
-                  style={{
-                    color: visibleWallpaperPalette ? visibleWallpaperPalette.mutedText : '#a1a1aa',
-                  }}
-                >
-                  {currentAudioMeta.artist}
-                </p>
-              </div>
-            </button>
+            <div className="flex items-center justify-between gap-2 px-4 py-2.5 border-b border-white/[0.08]">
+              <h2 className="font-display text-sm font-semibold text-zinc-100 capitalize">
+                {activeTab}
+              </h2>
 
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={handleTogglePlayPause}
-                aria-label={isPlaying ? 'Pause' : 'Play'}
-                className={`flex h-10 w-10 items-center justify-center rounded-full transition-colors ${
-                  visibleWallpaperPalette ? '' : 'bg-violet-600 text-white'
-                }`}
-                style={
-                  visibleWallpaperPalette
-                    ? {
-                        backgroundColor: visibleWallpaperPalette.accent,
-                        color: visibleWallpaperPalette.accentContrastText,
-                      }
-                    : undefined
-                }
-              >
-                {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="ml-0.5 h-4 w-4" />}
-              </button>
-              <button
-                type="button"
-                onClick={handleNextTrack}
-                aria-label="Next track"
-                className="flex h-10 w-10 items-center justify-center rounded-full text-zinc-300 hover:bg-zinc-800"
-                style={
-                  visibleWallpaperPalette
-                    ? { color: visibleWallpaperPalette.text }
-                    : undefined
-                }
-              >
-                <SkipForward className="h-4 w-4" />
-              </button>
+              <div className="flex items-center gap-2">
+                {activeTab !== 'features' && (
+                  <div className="relative flex items-center w-36 sm:w-44 md:w-56">
+                    <Search className="w-3 h-3 text-zinc-400 absolute left-2.5 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Filter..."
+                      aria-label="Filter library"
+                      className="w-full h-7 pl-7 pr-6 rounded-md bg-white/[0.06] border border-white/[0.1] text-[11px] text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-amber-400/60 transition-colors"
+                    />
+                    {searchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setSearchQuery('')}
+                        aria-label="Clear filter"
+                        className="absolute right-1.5 text-zinc-400 hover:text-zinc-200 p-0.5"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setZenMode(true)}
+                  aria-label={`Close ${activeTab} window`}
+                  className="w-8 h-8 flex items-center justify-center rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-white/10 shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 min-h-0 flex flex-col h-[360px] md:h-[480px]">
+              {activeTab === 'features' ? (
+                <FeaturesPanel
+                  activeSection={activeFeatureSection}
+                  onSelectSection={setActiveFeatureSection}
+                  onTriggerAddAudio={() => fileInputRef.current?.click()}
+                  eqSettings={eqSettings}
+                  onUpdateEqBands={(bands, preset) => {
+                    setEqSettings((prev) => ({ ...prev, bands, preset }));
+                    audioEngine.setEqBands(bands);
+                  }}
+                  onToggleCaveReverb={() => {
+                    setEqSettings((prev) => {
+                      const next = !prev.caveReverb;
+                      audioEngine.setCaveReverb(next);
+                      return { ...prev, caveReverb: next };
+                    });
+                  }}
+                  wallpapers={wallpapers}
+                  appearance={appearance}
+                  onUpdateAppearance={(patch) => setAppearance((prev) => ({ ...prev, ...patch }))}
+                  onUploadWallpaper={handleUploadWallpaper}
+                  onDeleteWallpaper={handleDeleteWallpaper}
+                  sleepRemaining={sleepRemaining}
+                  onSetSleepTimer={(mins) =>
+                    setSleepRemaining(mins === null || mins <= 0 ? null : Math.round(mins * 60))
+                  }
+                  cloakedTracks={cloakedTracks}
+                  cloakPin={cloakPin}
+                  cloakUnlocked={cloakUnlocked}
+                  onUnlockCloak={(attempt) => {
+                    if (!cloakPin || attempt === cloakPin) {
+                      setCloakUnlocked(true);
+                      return true;
+                    }
+                    return false;
+                  }}
+                  onLockCloak={handleLockCloak}
+                  onSetCloakPin={(newPin) => {
+                    setCloakPin(newPin);
+                    try {
+                      if (newPin) localStorage.setItem('bills-cave-cloak-pin', newPin);
+                      else localStorage.removeItem('bills-cave-cloak-pin');
+                    } catch {
+                      // ignore storage errors
+                    }
+                  }}
+                  onPlayCloakedTrack={(id) => playTrackById(id)}
+                  onToggleCloak={handleToggleCloak}
+                  onDeleteTracks={handleDeleteTracks}
+                  onImportCloakedAudio={() => cloakFileInputRef.current?.click()}
+                  libraryTracks={visibleTracks}
+                  bgTrack={bgTrack}
+                  bgPlaying={bgPlaying}
+                  bgVolume={bgVolume}
+                  bgLoop={bgLoop}
+                  onSelectBgTrack={(id) => {
+                    const selected = tracks.find((t) => t.id === id);
+                    if (!selected) return;
+                    setBgTrackId(selected.id);
+                    setBgPlaying(true);
+                    void audioEngine.playBackgroundTrack(selected);
+                  }}
+                  onToggleBgPlay={() => {
+                    if (!bgTrack) return;
+                    if (bgPlaying) {
+                      audioEngine.pauseBackground();
+                      setBgPlaying(false);
+                    } else {
+                      setBgPlaying(true);
+                      void audioEngine.playBackgroundTrack(bgTrack);
+                    }
+                  }}
+                  onStopBgTrack={() => {
+                    audioEngine.stopBackground();
+                    setBgPlaying(false);
+                    setBgTrackId(null);
+                  }}
+                  onBgVolumeChange={(val) => {
+                    setBgVolume(val);
+                    audioEngine.setBackgroundVolume(val);
+                  }}
+                  onToggleBgLoop={() => {
+                    setBgLoop((prev) => {
+                      const next = !prev;
+                      audioEngine.setBackgroundLoop(next);
+                      return next;
+                    });
+                  }}
+                  onImportBgAudio={() => bgFileInputRef.current?.click()}
+                  visualizerMode={visualizerMode}
+                  visualizerSensitivity={visualizerSensitivity}
+                  visualizerColor={visualizerColor}
+                  visualizerDensity={visualizerDensity}
+                  visualizerGlow={visualizerGlow}
+                  syncAccentColor={syncAccentColor}
+                  isPlaying={isPlaying}
+                  onChangeVisualizerMode={setVisualizerMode}
+                  onChangeVisualizerSensitivity={setVisualizerSensitivity}
+                  onChangeVisualizerColor={setVisualizerColor}
+                  onChangeVisualizerDensity={setVisualizerDensity}
+                  onToggleVisualizerGlow={() => setVisualizerGlow((prev) => !prev)}
+                  onToggleSyncAccentColor={() => setSyncAccentColor((prev) => !prev)}
+                />
+              ) : (
+                <LibraryViews
+                  activeTab={activeTab}
+                  tracks={visibleTracks}
+                  queues={queues}
+                  activeQueueId={activeQueueId}
+                  currentTrackId={currentTrackId}
+                  currentTime={currentTime}
+                  isPlaying={isPlaying}
+                  playlists={playlists}
+                  searchQuery={searchQuery}
+                  savedPositions={savedPositions}
+                  onSelectQueue={setActiveQueueId}
+                  onPlayTrackFromQueue={handlePlayTrackFromQueue}
+                  onPlayTrackDirect={handlePlayTrackDirect}
+                  onResetTrackPosition={handleResetTrackPosition}
+                  onAddToQueue={handleAddToQueue}
+                  onRemoveFromQueue={handleRemoveFromQueue}
+                  onMoveQueueItem={handleMoveQueueItem}
+                  onShuffleQueue={handleShuffleQueue}
+                  onClearQueue={handleClearQueue}
+                  onToggleFavorite={handleToggleFavorite}
+                  onToggleCloak={handleToggleCloak}
+                  onInspectArtwork={(track) => setInspectingTrackId(track.id)}
+                  onCreatePlaylist={handleCreatePlaylist}
+                  onAddToPlaylist={handleAddToPlaylist}
+                  onAddManyToPlaylist={handleAddManyToPlaylist}
+                  onRemoveFromPlaylist={handleRemoveFromPlaylist}
+                  onDeletePlaylist={handleDeletePlaylist}
+                  onSortPlaylistNumerically={handleSortPlaylistNumerically}
+                  onImportToPlaylist={(playlistId) => {
+                    targetPlaylistIdRef.current = playlistId;
+                    playlistFileInputRef.current?.click();
+                  }}
+                  onPlayTrackList={handlePlayTrackList}
+                  onDeleteTracks={handleDeleteTracks}
+                  onTriggerAddAudio={() => fileInputRef.current?.click()}
+                />
+              )}
             </div>
           </div>
-        )}
+        </div>
+      )}
 
-        {/* Mobile Bottom Tab Bar (56px compact <= 15% sticky cap) */}
-        <nav
-          aria-label="Primary workspaces"
-          className={`relative z-30 grid h-14 shrink-0 grid-cols-4 border-t border-zinc-800/80 transition-colors duration-200 lg:hidden ${
-            visibleWallpaperPalette ? '' : isWallpaperVisible ? 'bg-black/75' : 'bg-[#09090b]'
-          }`}
-          style={
-            visibleWallpaperPalette
-              ? {
-                  backgroundColor: visibleWallpaperPalette.navBg,
-                  borderColor: visibleWallpaperPalette.subtleBorder,
-                }
-              : undefined
-          }
+      {/* OPEN WALLPAPER VIEWPORT + COMPACT BOTTOM-ONLY SOUNDS PLAYER */}
+      <main className="relative z-10 flex-1 min-h-0 flex flex-col justify-end px-2 sm:px-5 pb-2 sm:pb-4 pointer-events-none">
+        <div
+          style={{ backgroundColor: hudBg }}
+          className="pointer-events-auto w-full max-w-2xl md:max-w-5xl xl:max-w-[1440px] 2xl:max-w-[1680px] mx-auto rounded-2xl border border-white/[0.1] backdrop-blur-md shadow-2xl overflow-hidden flex flex-col transition-all duration-200"
         >
-          {navItems.map((item) => {
-            const active = workspace === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setWorkspace(item.id)}
-                className={`flex flex-col items-center justify-center gap-0.5 transition-colors ${
-                  active
-                    ? visibleWallpaperPalette
-                      ? ''
-                      : 'text-[#5ea3ff]'
-                    : 'text-zinc-400 hover:text-zinc-200'
-                }`}
-                style={
-                  active && visibleWallpaperPalette
-                    ? { color: visibleWallpaperPalette.accentLight }
-                    : undefined
-                }
-              >
-                {item.icon}
-                <span className="text-[10px] font-medium tracking-tight">{item.label}</span>
-              </button>
-            );
-          })}
-        </nav>
+          <BottomPlayerDock
+            currentTrack={currentTrack}
+            isPlaying={isPlaying}
+            currentTime={currentTime}
+            volume={volume}
+            isMuted={isMuted}
+            shuffle={shuffle}
+            repeatMode={repeatMode}
+            zenMode={zenMode}
+            visualizerMode={visualizerMode}
+            visualizerSensitivity={visualizerSensitivity}
+            visualizerColor={visualizerColor}
+            visualizerDensity={visualizerDensity}
+            visualizerGlow={visualizerGlow}
+            onToggleZenMode={() => setZenMode((prev) => !prev)}
+            onTogglePlay={handleTogglePlay}
+            onStop={handleStop}
+            onPrev={handlePrev}
+            onNext={handleNext}
+            onSeek={(secs) => {
+              audioEngine.seek(secs);
+              setCurrentTime(secs);
+              savePositionForTrack(currentTrack, secs, true);
+            }}
+            onVolumeChange={(val) => {
+              setVolume(val);
+              setIsMuted(val === 0);
+              audioEngine.setVolume(val);
+            }}
+            onToggleMute={() => {
+              const nextMute = !isMuted;
+              setIsMuted(nextMute);
+              audioEngine.setVolume(nextMute ? 0 : volume);
+            }}
+            onToggleShuffle={() => setShuffle((prev) => !prev)}
+            onCycleRepeat={() =>
+              setRepeatMode((prev) => (prev === 'off' ? 'all' : prev === 'all' ? 'one' : 'off'))
+            }
+            onToggleFavorite={handleToggleFavorite}
+            onInspectArtwork={(track) => setInspectingTrackId(track.id)}
+          />
+        </div>
       </main>
 
-      {/* Modals & Sheets */}
-      <PermissionsSheet
-        open={permissionsOpen}
-        onClose={() => setPermissionsOpen(false)}
-        permissions={permissions}
-        hasLiveFolder={Boolean(rootHandle) || nativeStorageConnected}
-        linkedFolderName={
-          rootHandle?.name || (nativeStorageConnected ? 'Internal Storage' : null)
+      {/* FULL-SCREEN AUDIOBOOK / TRACK ARTWORK PLAYER */}
+      <NowPlayingArtView
+        track={inspectingTrack}
+        isCurrentTrack={Boolean(inspectingTrack && inspectingTrack.id === currentTrackId)}
+        isPlaying={isPlaying}
+        currentTime={currentTime}
+        savedPosition={
+          inspectingTrack ? getSavedTrackPosition(savedPositions, inspectingTrack) : 0
         }
-        totalFilesCount={entries.length}
-        reconciledDeletionsCount={reconciledDeletionsCount}
-        nativeObserverActive={nativeObserverActive}
-        onTogglePermission={handleTogglePermission}
-        onToggleDisplayOverOtherApps={handleToggleDisplayOverOtherApps}
-        onConnectLiveFolder={handleConnectLiveFolder}
-        onPickFallbackDirectory={handlePickFallbackDirectory}
-        onPickMultipleFiles={handlePickMultipleFiles}
-        onManualSync={() => syncLiveDirectory()}
-        onRescanOriginalMetadata={handleRescanOriginalArtAndDates}
-        syncing={syncing}
-        gestureLockSettings={gestureLockSettings}
-        isSecurityUnlocked={isSecurityUnlocked}
-        onOpenGestureSecurity={handleOpenGestureSecurity}
-        onExportStandaloneHtml={() => void handleExportStandaloneHtml()}
-        onClearAllUploadedData={handleClearAllUploadedData}
-      />
-
-      <GestureSecurityModal
-        open={gestureSecurityOpen}
-        settings={gestureLockSettings}
-        folders={folders}
-        isUnlocked={isSecurityUnlocked}
-        onClose={() => setGestureSecurityOpen(false)}
-        onToggleEnableLock={handleToggleEnableGestureLock}
-        onRequestChangePattern={handleRequestChangePattern}
-        onUpdateSettings={updateGestureSettings}
-        onToggleFolderLock={handleToggleFolderLock}
-        onLockNow={lockSecurityNow}
-        onUnlockSession={() => {
-          setGestureSecurityOpen(false);
-          requestSecurityUnlock(
-            'Unlock Session',
-            'Draw your finger gesture to unlock protected areas',
-            () => setGestureSecurityOpen(true)
-          );
-        }}
-        onExportStandaloneHtml={() => void handleExportStandaloneHtml()}
-      />
-
-      <GestureLockModal
-        open={gesturePrompt.open}
-        mode={gesturePrompt.mode}
-        targetTitle={gesturePrompt.title}
-        targetSubtitle={gesturePrompt.subtitle}
-        settings={gestureLockSettings}
-        onBack={() => setGesturePrompt({ open: false, mode: 'unlock' })}
-        onUnlockSuccess={() => {
-          const cb = gesturePrompt.onVerified;
-          markSecurityUnlocked();
-          setGesturePrompt({ open: false, mode: 'unlock' });
-          cb?.();
-        }}
-        onPatternSaved={(pattern) => {
-          gesturePrompt.onPatternDone?.(pattern);
-        }}
-      />
-
-      <ArtworkEditorModal
-        open={Boolean(artworkEntry)}
-        entry={artworkEntry}
-        trackMeta={artworkEntry ? trackMetaMap[artworkEntry.id] || null : null}
-        deviceImages={imageEntries}
-        onClose={() => setArtworkEntry(null)}
-        onSaveMetadata={handleSaveTrackMetadata}
-      />
-
-      <PdfReaderModal
-        open={Boolean(openPdfEntry)}
-        entry={openPdfEntry}
-        docState={openPdfEntry ? pdfStates[openPdfEntry.id] || null : null}
-        activeTheme={activePdfTheme}
-        universeImages={universeImages}
-        generatingThemeId={generatingThemeId}
-        aiError={aiError}
-        soundEnabled={pdfSoundEnabled}
-        voiceReaders={allVoiceReaders}
-        activeVoiceReaderId={activeVoiceReaderId}
-        ttsServerUrl={ttsServerUrl}
-        onSelectVoiceReader={(id) => {
-          setActiveVoiceReaderId(id);
-          void saveActiveVoiceReaderId(id);
-        }}
-        onToggleSound={() => {
-          setPdfSoundEnabled((prev) => {
-            const next = !prev;
-            try {
-              localStorage.setItem('kurodeck_pdf_sound', next ? '1' : '0');
-            } catch {
-              // ignore
-            }
-            return next;
-          });
-        }}
-        onClose={() => {
-          setOpenPdfEntry(null);
-          if (isGestureLockActive && gestureLockSettings.autoLockMinutes === 0) {
-            setSecurityUnlockedUntil(null);
+        visualizerMode={visualizerMode}
+        visualizerSensitivity={visualizerSensitivity}
+        visualizerColor={visualizerColor}
+        visualizerDensity={visualizerDensity}
+        visualizerGlow={visualizerGlow}
+        onClose={() => setInspectingTrackId(null)}
+        onTogglePlay={handleTogglePlay}
+        onPlayTrack={(id) => handlePlayTrackDirect(id)}
+        onPrev={handlePrev}
+        onNext={handleNext}
+        onSeek={(secs) => {
+          if (inspectingTrack && inspectingTrack.id !== currentTrackId) {
+            savePositionForTrack(inspectingTrack, secs, true);
+            handlePlayTrackDirect(inspectingTrack.id);
+          } else {
+            audioEngine.seek(secs);
+            setCurrentTime(secs);
+            savePositionForTrack(currentTrack, secs, true);
           }
         }}
-        onChangeTheme={(theme) => {
-          setActivePdfTheme(theme);
-          setAiError(null);
-          void saveActivePdfTheme(theme);
+        onToggleFavorite={handleToggleFavorite}
+        onToggleCloak={handleToggleCloak}
+        onResetPosition={handleResetTrackPosition}
+        onReplaceArtwork={handleReplaceTrackArtwork}
+        onOpenEq={() => {
+          setInspectingTrackId(null);
+          setActiveTab('features');
+          setActiveFeatureSection('eq');
+          setZenMode(false);
         }}
-        onGenerateAiImage={handleGenerateUniverseAiImage}
-        onClearAiImage={handleClearUniverseAiImage}
-        onUpdateDocState={(id, patch) => {
-          setPdfStates((prev) => {
-            const curr = prev[id] || {
-              id,
-              starred: false,
-              lastOpenedAt: Date.now(),
-              currentPage: 1,
-              totalPages: 0,
-              zoom: 1,
-            };
-            const merged = { ...curr, ...patch };
-            void savePdfState(merged);
-            return { ...prev, [id]: merged };
-          });
+        onOpenBackgroundSound={() => {
+          setInspectingTrackId(null);
+          setActiveTab('features');
+          setActiveFeatureSection('background');
+          setZenMode(false);
+        }}
+        onOpenQueue={() => {
+          setInspectingTrackId(null);
+          setZenMode(false);
+          setActiveTab('queue');
         }}
       />
 
-      {/* Track Picker Modal when assigning an Image from Files as Song Cover Art */}
-      {assignImageEntry && (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 sm:items-center sm:p-4"
-          onClick={() => setAssignImageEntry(null)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-t-3xl border border-zinc-800 bg-[#141418] p-5 sm:rounded-2xl"
-          >
-            <h3 className="font-display text-base font-semibold text-white">
-              Choose Song for "{assignImageEntry.name}"
-            </h3>
-            {audioEntries.length === 0 ? (
-              <p className="mt-2 text-xs text-zinc-400">
-                No audio tracks loaded yet.
-              </p>
-            ) : (
-              <div className="steady-scroll mt-3 max-h-72 divide-y divide-zinc-800/80 overflow-y-auto">
-                {audioEntries.map((track) => {
-                  const meta = trackMetaMap[track.id];
-                  return (
-                    <button
-                      key={track.id}
-                      type="button"
-                      onClick={async () => {
-                        const imgFile = await resolveEntryFile(assignImageEntry);
-                        if (!imgFile) return;
-                        await handleSaveTrackMetadata(track.id, {
-                          title: meta?.title || track.name.replace(/\.[^.]+$/, ''),
-                          artist: meta?.artist || '<unknown>',
-                          album: meta?.album || '',
-                          genre: meta?.genre,
-                          year: meta?.year,
-                          coverBlob: imgFile,
-                        });
-                        setAssignImageEntry(null);
-                      }}
-                      className="flex min-h-[48px] w-full items-center justify-between gap-2 px-2 py-2 text-left hover:bg-zinc-800 rounded-lg"
-                    >
-                      <span className="truncate text-sm text-zinc-100">
-                        {meta?.title || track.name}
-                      </span>
-                      <span className="shrink-0 text-xs text-zinc-400">
-                        {meta?.artist || ''}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-            <button
-              type="button"
-              onClick={() => setAssignImageEntry(null)}
-              className="mt-3 min-h-[44px] w-full rounded-xl border border-zinc-800 text-sm text-zinc-300 hover:bg-zinc-900"
-            >
-              Cancel
-            </button>
+      {/* DRAG-AND-DROP AUDIO OVERLAY */}
+      {isDraggingAudio && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-6 pointer-events-none">
+          <div className="rounded-2xl border-2 border-dashed border-amber-400 bg-zinc-950/90 px-8 py-6 text-center">
+            <p className="font-display text-base font-semibold text-amber-300">
+              Drop audio or audiobooks into Bill&apos;s Cave
+            </p>
+            <p className="text-xs text-zinc-400 mt-1">
+              Extracts original embedded cover art from MP3, M4B, M4A, and FLAC files.
+            </p>
           </div>
         </div>
       )}
-
-      {/* Quiet Toast Feedback */}
-      {toast && (
-        <div className="pointer-events-none fixed bottom-20 left-1/2 z-50 -translate-x-1/2 rounded-xl border border-zinc-700/80 bg-zinc-900/95 px-4 py-2 text-xs font-medium text-zinc-100 shadow-lg backdrop-blur-md lg:bottom-6">
-          {toast}
-        </div>
-      )}
+      </div>
     </div>
   );
 }

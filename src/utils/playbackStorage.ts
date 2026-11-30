@@ -5,6 +5,7 @@ import {
   QueueSlot,
   RepeatMode,
   Track,
+  VisualizerMode,
   WallpaperAppearance,
   WallpaperPreset,
 } from '../types/music';
@@ -18,6 +19,7 @@ const WALLPAPER_STORE = 'wallpapers';
 
 export interface PersistedPlayerState {
   lastTrackId: string | null;
+  lastTrackPosition?: number;
   activeQueueId: string;
   queues: QueueSlot[];
   playlists: Playlist[];
@@ -27,6 +29,15 @@ export interface PersistedPlayerState {
   repeatMode: RepeatMode;
   eqSettings: EqSettings;
   appearance: WallpaperAppearance;
+  bgTrackId?: string | null;
+  bgVolume?: number;
+  bgLoop?: boolean;
+  visualizerMode?: VisualizerMode;
+  visualizerSensitivity?: number;
+  visualizerColor?: string;
+  visualizerDensity?: number;
+  visualizerGlow?: boolean;
+  syncAccentColor?: boolean;
 }
 
 interface StoredTrackRecord {
@@ -54,6 +65,19 @@ interface StoredWallpaperRecord {
 
 export function buildTrackFingerprint(file: File): string {
   return `${file.name}::${file.size}::${file.lastModified}`;
+}
+
+export function buildLooseFingerprint(file: Pick<File, 'name' | 'size'>): string {
+  return `${file.name}::${file.size}`;
+}
+
+export function getLooseFingerprintFromFingerprint(fingerprint?: string): string | undefined {
+  if (!fingerprint) return undefined;
+  const parts = fingerprint.split('::');
+  if (parts.length >= 2) {
+    return `${parts[0]}::${parts[1]}`;
+  }
+  return undefined;
 }
 
 export function loadSavedPositions(): Record<string, number> {
@@ -87,12 +111,16 @@ export function getSavedTrackPosition(
 ): number {
   const byId = positions[track.id];
   const byFingerprint = track.fingerprint ? positions[track.fingerprint] : undefined;
+  const looseKey = getLooseFingerprintFromFingerprint(track.fingerprint);
+  const byLoose = looseKey ? positions[looseKey] : undefined;
   const candidate =
     typeof byId === 'number' && byId > 0
       ? byId
       : typeof byFingerprint === 'number' && byFingerprint > 0
         ? byFingerprint
-        : 0;
+        : typeof byLoose === 'number' && byLoose > 0
+          ? byLoose
+          : 0;
   if (!Number.isFinite(candidate) || candidate <= 0) return 0;
   if (track.duration > 0 && candidate >= track.duration - 0.5) return 0;
   return candidate;
@@ -325,5 +353,45 @@ export async function loadStoredWallpapers(): Promise<WallpaperPreset[]> {
     }));
   } catch {
     return [];
+  }
+}
+
+export async function deleteTracksFromStorage(trackIds: string[]) {
+  if (trackIds.length === 0) return;
+  let db: IDBDatabase | null = null;
+  try {
+    db = await openDatabase();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db!.transaction(TRACK_STORE, 'readwrite');
+      const store = tx.objectStore(TRACK_STORE);
+      for (const id of trackIds) {
+        store.delete(id);
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error ?? new Error('Transaction aborted'));
+    });
+  } catch {
+    // ignore IndexedDB errors
+  } finally {
+    db?.close();
+  }
+}
+
+export async function deleteWallpaperFromStorage(wallpaperId: string) {
+  let db: IDBDatabase | null = null;
+  try {
+    db = await openDatabase();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db!.transaction(WALLPAPER_STORE, 'readwrite');
+      tx.objectStore(WALLPAPER_STORE).delete(wallpaperId);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error ?? new Error('Transaction aborted'));
+    });
+  } catch {
+    // ignore IndexedDB errors
+  } finally {
+    db?.close();
   }
 }

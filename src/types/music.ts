@@ -1,6 +1,25 @@
-export type NavTab = 'queue' | 'tracks' | 'albums' | 'artists' | 'playlists';
+export type NavTab = 'queue' | 'tracks' | 'albums' | 'artists' | 'playlists' | 'features';
+
+export type FeatureSection =
+  | 'all'
+  | 'visualizer'
+  | 'background'
+  | 'eq'
+  | 'wallpaper'
+  | 'sleep'
+  | 'cloak';
 
 export type RepeatMode = 'off' | 'all' | 'one';
+
+export type VisualizerMode =
+  | 'bars'
+  | 'pulse'
+  | 'mirror'
+  | 'wave'
+  | 'radial'
+  | 'peaks'
+  | 'dots'
+  | 'off';
 
 export interface Track {
   id: string;
@@ -31,6 +50,8 @@ export interface Playlist {
   name: string;
   description: string;
   trackIds: string[];
+  seriesKey?: string;
+  isAutoAudiobook?: boolean;
 }
 
 export interface WallpaperPreset {
